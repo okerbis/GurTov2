@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Pawtrack &mdash; Potty &amp; Crate Tracker</title>
+<meta name="description" content="Track potty breaks, accidents, and crate training progress for your dog.">
+<meta name="theme-color" content="#D97748">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23D97748'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="onboarding" class="onboarding-screen" hidden>
+  <div class="onboarding-card">
+    <div class="onboarding-paw">🐾</div>
+    <h1>Welcome to Pawtrack</h1>
+    <p class="onboarding-sub">Let's set up a profile for your pup so we can start tracking potty breaks and crate training.</p>
+    <form id="onboarding-form">
+      <label class="field">
+        <span>Dog's name</span>
+        <input type="text" id="ob-name" placeholder="e.g. Bella" required maxlength="30">
+      </label>
+      <label class="field">
+        <span>Pick an avatar</span>
+        <div class="emoji-picker" id="ob-emoji-picker"></div>
+      </label>
+      <label class="field">
+        <span>Target time to hold it (hours)</span>
+        <input type="number" id="ob-target" min="0.5" max="12" step="0.5" value="3">
+        <small>Your trainer's goal for how long between potty breaks. You can change this anytime &mdash; and raise it as training progresses.</small>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Start tracking</button>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+
+  <header class="topbar">
+    <div class="topbar-dog" id="topbar-dog-btn">
+      <span class="dog-avatar" id="topbar-avatar">🐾</span>
+      <div class="topbar-text">
+        <span class="topbar-title" id="topbar-name">Pawtrack</span>
+        <span class="topbar-sub" id="topbar-status">All caught up</span>
+      </div>
+    </div>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+  </header>
+
+  <main class="screens">
+
+    <!-- TODAY -->
+    <section class="screen" id="screen-today" data-screen>
+      <div class="timer-card" id="timer-card">
+        <svg class="timer-ring" viewBox="0 0 120 120">
+          <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="timer-center">
+          <span class="timer-label">since last potty</span>
+          <span class="timer-value" id="timer-value">--:--</span>
+          <span class="timer-hint" id="timer-hint">Log your first break below</span>
+        </div>
+      </div>
+
+      <div class="streak-row" id="streak-row"></div>
+
+      <h2 class="section-title">Quick log</h2>
+      <div class="quick-grid" id="quick-grid"></div>
+
+      <button class="btn btn-ghost btn-block" id="custom-entry-btn">+ Custom entry / backfill time</button>
+
+      <h2 class="section-title">Today</h2>
+      <div class="timeline" id="today-timeline"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="screen" id="screen-history" data-screen hidden>
+      <h2 class="section-title">History</h2>
+      <div class="chip-row" id="history-filters"></div>
+      <div class="timeline" id="history-timeline"></div>
+    </section>
+
+    <!-- CRATE -->
+    <section class="screen" id="screen-crate" data-screen hidden>
+      <div class="crate-hero" id="crate-hero">
+        <div class="crate-hero-icon">📦</div>
+        <div class="crate-hero-text">
+          <span id="crate-hero-state">Not in crate</span>
+          <span class="crate-hero-time" id="crate-hero-time"></span>
+        </div>
+        <button class="btn btn-primary" id="crate-toggle-btn">Start crate time</button>
+      </div>
+
+      <div class="goal-card">
+        <div class="goal-card-head">
+          <span>Crate goal</span>
+          <button class="link-btn" id="crate-goal-edit">Edit</button>
+        </div>
+        <div class="goal-bar-track"><div class="goal-bar-fill" id="crate-goal-fill"></div></div>
+        <div class="goal-card-foot">
+          <span id="crate-goal-text">Goal: 30 min</span>
+          <span id="crate-goal-best">Best: --</span>
+        </div>
+      </div>
+
+      <h2 class="section-title">Crate sessions</h2>
+      <div class="timeline" id="crate-timeline"></div>
+    </section>
+
+    <!-- INSIGHTS -->
+    <section class="screen" id="screen-insights" data-screen hidden>
+      <h2 class="section-title">Insights</h2>
+      <div class="stat-grid" id="stat-grid"></div>
+
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3>Time held between successes</h3>
+          <p>Trending up means she's holding it longer &mdash; exactly what your trainer wants to see.</p>
+        </div>
+        <div id="chart-interval"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3>Accidents per day</h3>
+          <p>Fewer bars, shorter bars, over time.</p>
+        </div>
+        <div id="chart-accidents"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3>Where she goes</h3>
+        </div>
+        <div id="chart-location"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="screen" id="screen-settings" data-screen hidden>
+      <h2 class="section-title">Dog profile</h2>
+      <div class="settings-card">
+        <label class="field">
+          <span>Name</span>
+          <input type="text" id="set-name" maxlength="30">
+        </label>
+        <label class="field">
+          <span>Avatar</span>
+          <div class="emoji-picker" id="set-emoji-picker"></div>
+        </label>
+        <label class="field">
+          <span>Age (months) <small>&mdash; optional, for a rule-of-thumb suggestion</small></span>
+          <input type="number" id="set-age" min="1" max="240" step="1" placeholder="e.g. 4">
+        </label>
+        <div class="age-suggestion" id="age-suggestion" hidden></div>
+        <label class="field">
+          <span>Target time to hold it (hours)</span>
+          <input type="number" id="set-target" min="0.5" max="12" step="0.5">
+        </label>
+      </div>
+
+      <h2 class="section-title">Reminders</h2>
+      <div class="settings-card">
+        <label class="field-row">
+          <span>Remind me before she's due</span>
+          <input type="checkbox" id="set-reminders">
+        </label>
+        <p class="field-note">Uses browser notifications. We'll ask permission when you turn this on.</p>
+      </div>
+
+      <h2 class="section-title">Appearance</h2>
+      <div class="settings-card">
+        <div class="theme-switch" id="theme-switch">
+          <button data-theme="light">☀️ Light</button>
+          <button data-theme="dark">🌙 Dark</button>
+          <button data-theme="auto">🌓 Auto</button>
+        </div>
+      </div>
+
+      <h2 class="section-title">Data</h2>
+      <div class="settings-card">
+        <button class="btn btn-secondary btn-block" id="export-csv-btn">Export CSV</button>
+        <button class="btn btn-secondary btn-block" id="export-json-btn">Export full backup (JSON)</button>
+        <label class="btn btn-secondary btn-block" for="import-json-input">Import backup (JSON)</label>
+        <input type="file" id="import-json-input" accept="application/json" hidden>
+        <button class="btn btn-danger btn-block" id="reset-btn">Reset all data</button>
+      </div>
+
+      <p class="footer-note">Pawtrack stores everything locally in this browser. Export a backup now and then so you never lose your training history.</p>
+    </section>
+
+  </main>
+
+  <nav class="bottom-nav" id="bottom-nav">
+    <button data-nav="today" class="nav-btn active"><span class="nav-icon">🏠</span><span>Today</span></button>
+    <button data-nav="history" class="nav-btn"><span class="nav-icon">📋</span><span>History</span></button>
+    <button data-nav="crate" class="nav-btn"><span class="nav-icon">📦</span><span>Crate</span></button>
+    <button data-nav="insights" class="nav-btn"><span class="nav-icon">📈</span><span>Insights</span></button>
+    <button data-nav="settings" class="nav-btn"><span class="nav-icon">⚙️</span><span>Settings</span></button>
+  </nav>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
