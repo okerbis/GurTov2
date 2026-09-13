@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Pawtrack &mdash; Potty &amp; Crate Tracker</title>
-<meta name="description" content="Track potty breaks, accidents, and crate training progress for your dog.">
-<meta name="theme-color" content="#D97748">
+<title>IdeaPanel &mdash; AI Review Board for Your Idea</title>
+<meta name="description" content="Submit your startup or product idea and get it reviewed by a panel of reviewer personas: a skeptic, an investor, a target customer, a growth marketer, an operator, and a competitor analyst.">
+<meta name="theme-color" content="#B8863B">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23D97748'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%96%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23B8863B'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%E2%9A%96%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,38 +16,28 @@
 </head>
 <body>
 
-<div id="onboarding" class="onboarding-screen" hidden>
-  <div class="onboarding-card">
-    <div class="onboarding-paw">🐾</div>
-    <h1>Welcome to Pawtrack</h1>
-    <p class="onboarding-sub">Let's set up a profile for your pup so we can start tracking potty breaks and crate training.</p>
-    <form id="onboarding-form">
-      <label class="field">
-        <span>Dog's name</span>
-        <input type="text" id="ob-name" placeholder="e.g. Bella" required maxlength="30">
-      </label>
-      <label class="field">
-        <span>Pick an avatar</span>
-        <div class="emoji-picker" id="ob-emoji-picker"></div>
-      </label>
-      <label class="field">
-        <span>Target time to hold it (hours)</span>
-        <input type="number" id="ob-target" min="0.5" max="12" step="0.5" value="3">
-        <small>Your trainer's goal for how long between potty breaks. You can change this anytime &mdash; and raise it as training progresses.</small>
-      </label>
-      <button type="submit" class="btn btn-primary btn-block">Start tracking</button>
-    </form>
+<div id="welcome" class="welcome-screen" hidden>
+  <div class="welcome-card">
+    <div class="welcome-badge">⚖️</div>
+    <h1>Welcome to IdeaPanel</h1>
+    <span class="welcome-sub">Describe your idea once. A panel of sharp, opinionated reviewers &mdash; a skeptic, an investor, a target customer, a growth marketer, an operator, and a competitor analyst &mdash; will pick it apart and tell you what to fix before you build.</span>
+    <ul class="welcome-list">
+      <li>🔒 Runs entirely in your browser. Nothing you type is uploaded &mdash; unless you opt into real AI mode with your own API key in Settings.</li>
+      <li>🧠 The built-in panel works instantly: no signup, no key, no waiting.</li>
+      <li>📊 Every review is saved locally so you can revisit and compare ideas.</li>
+    </ul>
+    <button class="btn btn-primary btn-block btn-lg" id="welcome-start">Review my first idea →</button>
   </div>
 </div>
 
 <div id="app" class="app" hidden>
 
   <header class="topbar">
-    <div class="topbar-dog" id="topbar-dog-btn">
-      <span class="dog-avatar" id="topbar-avatar">🐾</span>
+    <div class="topbar-brand">
+      <span class="brand-badge">⚖️</span>
       <div class="topbar-text">
-        <span class="topbar-title" id="topbar-name">Pawtrack</span>
-        <span class="topbar-sub" id="topbar-status">All caught up</span>
+        <span class="topbar-title">IdeaPanel</span>
+        <span class="topbar-sub">Your AI review board</span>
       </div>
     </div>
     <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">🌙</button>
@@ -55,126 +45,91 @@
 
   <main class="screens">
 
-    <!-- TODAY -->
-    <section class="screen" id="screen-today" data-screen>
-      <div class="timer-card" id="timer-card">
-        <svg class="timer-ring" viewBox="0 0 120 120">
-          <circle class="ring-track" cx="60" cy="60" r="52"></circle>
-          <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="52"></circle>
-        </svg>
-        <div class="timer-center">
-          <span class="timer-label">since last potty</span>
-          <span class="timer-value" id="timer-value">--:--</span>
-          <span class="timer-hint" id="timer-hint">Log your first break below</span>
-        </div>
+    <!-- NEW IDEA -->
+    <section class="screen" id="screen-new" data-screen>
+      <h2 class="section-title">Describe your idea</h2>
+      <form id="idea-form" class="idea-form">
+        <label class="field">
+          <span>Idea name</span>
+          <input type="text" id="f-name" maxlength="60" placeholder="e.g. Fetchly" required>
+        </label>
+        <label class="field">
+          <span>One-line pitch <small>(optional)</small></span>
+          <input type="text" id="f-tagline" maxlength="140" placeholder="e.g. On-demand dog walking, matched in under 2 minutes">
+        </label>
+        <label class="field">
+          <span>Stage</span>
+          <select id="f-stage">
+            <option value="idea">Just an idea</option>
+            <option value="prototype">Have a prototype / mockup</option>
+            <option value="launched">Launched, no paying users yet</option>
+            <option value="revenue">Launched, have paying customers</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>What problem are you solving?</span>
+          <textarea id="f-problem" rows="3" placeholder="Who feels this pain, how often, and how badly?" required></textarea>
+        </label>
+        <label class="field">
+          <span>Who is it for?</span>
+          <textarea id="f-customer" rows="2" placeholder="Be specific — 'busy dog owners in dense cities', not 'everyone with a pet'" required></textarea>
+        </label>
+        <label class="field">
+          <span>What's the solution / product?</span>
+          <textarea id="f-solution" rows="3" placeholder="What do you actually build, and how does it solve the problem above?" required></textarea>
+        </label>
+        <label class="field">
+          <span>How will you make money? <small>(optional)</small></span>
+          <textarea id="f-business" rows="2" placeholder="Subscription, commission, ads, one-time purchase..."></textarea>
+        </label>
+        <label class="field">
+          <span>What makes you different? <small>(optional)</small></span>
+          <textarea id="f-diff" rows="2" placeholder="Name the alternatives, and why won't they just crush this?"></textarea>
+        </label>
+        <label class="field">
+          <span>Link <small>(optional)</small></span>
+          <input type="url" id="f-url" placeholder="https://...">
+        </label>
+
+        <h3 class="subsection-title">Choose your panel</h3>
+        <p class="field-note">Pick at least 2 reviewers — each one focuses on a different way ideas fail.</p>
+        <div class="agent-picker" id="agent-picker"></div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="run-panel-btn">Run panel review →</button>
+      </form>
+    </section>
+
+    <!-- RESULTS -->
+    <section class="screen" id="screen-results" data-screen hidden>
+      <div id="results-empty" class="empty-state" hidden>
+        <div class="empty-icon">🗂️</div>
+        <p>No review yet. Head to <strong>New</strong> to submit an idea.</p>
       </div>
-
-      <div class="streak-row" id="streak-row"></div>
-
-      <h2 class="section-title">Quick log</h2>
-      <div class="quick-grid" id="quick-grid"></div>
-
-      <button class="btn btn-ghost btn-block" id="custom-entry-btn">+ Custom entry / backfill time</button>
-
-      <h2 class="section-title">Today</h2>
-      <div class="timeline" id="today-timeline"></div>
+      <div id="results-content" hidden>
+        <div class="idea-header-card" id="idea-header-card"></div>
+        <div class="verdict-banner" id="verdict-banner"></div>
+        <div class="score-bars" id="score-bars"></div>
+        <div class="agent-cards" id="agent-cards"></div>
+        <div class="aggregate-section" id="aggregate-section"></div>
+        <div class="results-actions" id="results-actions"></div>
+      </div>
     </section>
 
     <!-- HISTORY -->
     <section class="screen" id="screen-history" data-screen hidden>
-      <h2 class="section-title">History</h2>
-      <div class="chip-row" id="history-filters"></div>
-      <div class="timeline" id="history-timeline"></div>
-    </section>
-
-    <!-- CRATE -->
-    <section class="screen" id="screen-crate" data-screen hidden>
-      <div class="crate-hero" id="crate-hero">
-        <div class="crate-hero-icon">📦</div>
-        <div class="crate-hero-text">
-          <span id="crate-hero-state">Not in crate</span>
-          <span class="crate-hero-time" id="crate-hero-time"></span>
-        </div>
-        <button class="btn btn-primary" id="crate-toggle-btn">Start crate time</button>
+      <div class="history-toolbar">
+        <h2 class="section-title">History</h2>
+        <button class="link-btn" id="compare-btn" hidden>Compare selected</button>
       </div>
-
-      <div class="goal-card">
-        <div class="goal-card-head">
-          <span>Crate goal</span>
-          <button class="link-btn" id="crate-goal-edit">Edit</button>
-        </div>
-        <div class="goal-bar-track"><div class="goal-bar-fill" id="crate-goal-fill"></div></div>
-        <div class="goal-card-foot">
-          <span id="crate-goal-text">Goal: 30 min</span>
-          <span id="crate-goal-best">Best: --</span>
-        </div>
+      <div id="history-empty" class="empty-state" hidden>
+        <div class="empty-icon">📭</div>
+        <p>No ideas reviewed yet.</p>
       </div>
-
-      <h2 class="section-title">Crate sessions</h2>
-      <div class="timeline" id="crate-timeline"></div>
-    </section>
-
-    <!-- INSIGHTS -->
-    <section class="screen" id="screen-insights" data-screen hidden>
-      <h2 class="section-title">Insights</h2>
-      <div class="stat-grid" id="stat-grid"></div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Time held between successes</h3>
-          <p>Trending up means she's holding it longer &mdash; exactly what your trainer wants to see.</p>
-        </div>
-        <div id="chart-interval"></div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Accidents per day</h3>
-          <p>Fewer bars, shorter bars, over time.</p>
-        </div>
-        <div id="chart-accidents"></div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Where she goes</h3>
-        </div>
-        <div id="chart-location"></div>
-      </div>
+      <div class="history-list" id="history-list"></div>
     </section>
 
     <!-- SETTINGS -->
     <section class="screen" id="screen-settings" data-screen hidden>
-      <h2 class="section-title">Dog profile</h2>
-      <div class="settings-card">
-        <label class="field">
-          <span>Name</span>
-          <input type="text" id="set-name" maxlength="30">
-        </label>
-        <label class="field">
-          <span>Avatar</span>
-          <div class="emoji-picker" id="set-emoji-picker"></div>
-        </label>
-        <label class="field">
-          <span>Age (months) <small>&mdash; optional, for a rule-of-thumb suggestion</small></span>
-          <input type="number" id="set-age" min="1" max="240" step="1" placeholder="e.g. 4">
-        </label>
-        <div class="age-suggestion" id="age-suggestion" hidden></div>
-        <label class="field">
-          <span>Target time to hold it (hours)</span>
-          <input type="number" id="set-target" min="0.5" max="12" step="0.5">
-        </label>
-      </div>
-
-      <h2 class="section-title">Reminders</h2>
-      <div class="settings-card">
-        <label class="field-row">
-          <span>Remind me before she's due</span>
-          <input type="checkbox" id="set-reminders">
-        </label>
-        <p class="field-note">Uses browser notifications. We'll ask permission when you turn this on.</p>
-      </div>
-
       <h2 class="section-title">Appearance</h2>
       <div class="settings-card">
         <div class="theme-switch" id="theme-switch">
@@ -184,25 +139,59 @@
         </div>
       </div>
 
+      <h2 class="section-title">AI review mode</h2>
+      <div class="settings-card">
+        <label class="field-row">
+          <span>Use real AI reviewers</span>
+          <input type="checkbox" id="set-ai-enabled">
+        </label>
+        <p class="field-note" style="margin:0;">Off by default. The built-in panel uses instant, local heuristics — no key needed. Turn this on to have each reviewer's take generated by a real language model instead.</p>
+        <div id="ai-config" hidden>
+          <label class="field">
+            <span>Provider</span>
+            <select id="set-ai-provider">
+              <option value="openai">OpenAI (GPT)</option>
+              <option value="anthropic">Anthropic (Claude)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Model <small>(optional — a sensible default is used if blank)</small></span>
+            <input type="text" id="set-ai-model" placeholder="e.g. gpt-4o-mini or claude-3-5-haiku-latest">
+          </label>
+          <label class="field">
+            <span>API key</span>
+            <div class="key-input-row">
+              <input type="password" id="set-ai-key" placeholder="sk-...">
+              <button type="button" class="icon-btn" id="toggle-key-visibility" aria-label="Show/hide key">👁️</button>
+            </div>
+            <small>Stored only in this browser's localStorage. Requests go directly from your browser to the provider's API — never through any server of ours. If a request fails (network, CORS, or an invalid key) IdeaPanel automatically falls back to the built-in heuristic panel.</small>
+          </label>
+        </div>
+      </div>
+
       <h2 class="section-title">Data</h2>
       <div class="settings-card">
-        <button class="btn btn-secondary btn-block" id="export-csv-btn">Export CSV</button>
         <button class="btn btn-secondary btn-block" id="export-json-btn">Export full backup (JSON)</button>
         <label class="btn btn-secondary btn-block" for="import-json-input">Import backup (JSON)</label>
         <input type="file" id="import-json-input" accept="application/json" hidden>
         <button class="btn btn-danger btn-block" id="reset-btn">Reset all data</button>
       </div>
 
-      <p class="footer-note">Pawtrack stores everything locally in this browser. Export a backup now and then so you never lose your training history.</p>
+      <h2 class="section-title">How scoring works</h2>
+      <div class="settings-card about-card">
+        <p>Each reviewer in the built-in panel focuses on a different way ideas fail: vague target customers, missing business models, unnamed competitors, regulatory or hardware complexity, and thin problem statements. Your answers are scanned for those signals and turned into a score, a handful of specific bullets, and one tough question per reviewer.</p>
+        <p>It's a heuristic, not a judgment — a fast way to see the gaps before you spend months building. Turn on AI review mode above if you'd rather have a real model write each reviewer's take.</p>
+      </div>
+
+      <p class="footer-note">IdeaPanel stores everything locally in this browser. Nothing is uploaded unless you enable AI mode with your own key.</p>
     </section>
 
   </main>
 
   <nav class="bottom-nav" id="bottom-nav">
-    <button data-nav="today" class="nav-btn active"><span class="nav-icon">🏠</span><span>Today</span></button>
-    <button data-nav="history" class="nav-btn"><span class="nav-icon">📋</span><span>History</span></button>
-    <button data-nav="crate" class="nav-btn"><span class="nav-icon">📦</span><span>Crate</span></button>
-    <button data-nav="insights" class="nav-btn"><span class="nav-icon">📈</span><span>Insights</span></button>
+    <button data-nav="new" class="nav-btn active"><span class="nav-icon">📝</span><span>New</span></button>
+    <button data-nav="results" class="nav-btn"><span class="nav-icon">🎯</span><span>Results</span></button>
+    <button data-nav="history" class="nav-btn"><span class="nav-icon">🗂️</span><span>History</span></button>
     <button data-nav="settings" class="nav-btn"><span class="nav-icon">⚙️</span><span>Settings</span></button>
   </nav>
 </div>
