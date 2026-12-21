@@ -3,7 +3,7 @@
 ## User actions (only the user can do these)
 | ID | Action | Why |
 |---|---|---|
-| U-1 | Extract this branch ZIP, run `CHECK_WINDOWS.cmd`, review and share only SHARE.txt privately | PC hardware is unknown; model choice depends on it |
+| U-1 | Done: PowerShell audit completed on the PC | keep raw hardware data private |
 | U-2 | Install Python 3.11+ and Ollama, then `ollama pull` the recommended model | local AI (free) |
 | U-3 | Install the APK on the Z Flip 5; grant microphone, camera, notifications, nearby devices | phone client |
 | U-4 | When the glasses arrive: note the Bluetooth name and which official app works with them (LensMoo / TuneBuds / other) | decides the protocol family |
@@ -12,7 +12,7 @@
 | U-7 | Choose the colour-vision type (protan / deutan / tritan / unknown) | tailors warnings |
 | U-8 | Optional: Gemini key from an AI Studio project **without billing** → `secrets.toml` | free cloud fallback |
 | U-9 | Optional: Tailscale sign-in on PC and phone | access away from home Wi-Fi |
-| U-10 | Review the smoke section of SHARE.txt. Optional `python tools\windows_smoke_test.py --interactive` moves a test window only | probes the Win32 layer |
+| U-10 | Rerun CHECK_WINDOWS.cmd from a new Git clone, review and share only SHARE.txt privately | probes the Win32 layer |
 | U-11 | Optional: run `colab/hebrew_stt_benchmark.ipynb` with a few recorded commands | picks the PC STT model |
 
 ## Agent backlog (priority order)

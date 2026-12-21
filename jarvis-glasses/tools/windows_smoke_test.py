@@ -2,6 +2,7 @@
 
 python tools/windows_smoke_test.py
 python tools/windows_smoke_test.py --interactive
+python tools/windows_smoke_test.py --preflight  # project layout/imports only, any OS
 
 The optional move check owns a temporary Tk window. No global keystrokes,
 Notepad sessions or user documents are involved. Input remains unverified.
@@ -14,17 +15,42 @@ import json
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from jarvis.desktop.apps import AppCatalog
-from jarvis.desktop.files import FileIndex
-from jarvis.desktop.platform import order_monitors
+
+class MisplacedInitializer(ValueError):
+    pass
+
+
+def check_layout(root: Path) -> None:
+    """Reject a partial or flattened checkout before importing local package code."""
+    package = root / "jarvis"
+    for module in ("__init__", "ai/__init__", "ai/cost_policy", "voice/__init__",
+                   "desktop/__init__", "desktop/windows_platform"):
+        if not (package / (module + ".py")).is_file():
+            raise FileNotFoundError(module)
+    init = (package / "__init__.py").read_text(encoding="utf-8-sig")
+    if any(line.strip().startswith("from .cost_policy import ") for line in init.splitlines()):
+        raise MisplacedInitializer("AI initializer found at package root")
+
+
+def check_imports():
+    # Import here, inside the reporting boundary, even on an incomplete checkout.
+    from jarvis.desktop import AppCatalog, FileIndex  # noqa: F401
+    from jarvis.desktop.platform import order_monitors  # noqa: F401
+
+
+def windows_backend():
+    from jarvis.desktop.windows_platform import WindowsPlatform, find_browser
+    return WindowsPlatform(), find_browser
 
 
 def monitors(platform):
+    from jarvis.desktop.platform import order_monitors
     displays = order_monitors(platform.monitors())
     if not displays or any(min(m.width, m.height) <= 0 for m in displays):
         raise RuntimeError("No valid desktop displays")
@@ -45,6 +71,7 @@ def screenshots(platform):
 
 
 def file_search():
+    from jarvis.desktop.files import FileIndex
     # A known fixture tests the index even on a PC with no personal documents.
     with tempfile.TemporaryDirectory(prefix="jarvis-search-") as folder:
         root = Path(folder)
@@ -85,10 +112,14 @@ def move_probe(platform):
         root.destroy()
 
 
-def run_checks(platform, find_browser, interactive=False):
+def run_checks(platform, find_browser, interactive=False, progress=None):
+    from jarvis.desktop.apps import AppCatalog
+
     results = []
 
     def check(name, fn):
+        if progress:
+            progress("BEGIN " + name)
         start = time.perf_counter()
         try:
             detail = fn()
@@ -103,6 +134,9 @@ def run_checks(platform, find_browser, interactive=False):
                 detail["winerror"] = exc.winerror
         results.append({"check": name, "ok": ok, "detail": detail,
                         "ms": round((time.perf_counter() - start) * 1000)})
+
+        if progress:
+            progress(next(summary([results[-1]])))
 
     def alias():
         if not AppCatalog().resolve("כרום"):
@@ -133,24 +167,50 @@ def summary(results):
         yield f'{label} {row["check"]}: {json.dumps(row["detail"])}'
 
 
+def progress(message):
+    print(message, flush=True)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interactive", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--interactive", action="store_true")
+    mode.add_argument("--preflight", action="store_true", help="Check layout and imports only, no hardware")
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args(argv)
-    if sys.platform != "win32":
-        print("This smoke test must run on Windows.")
-        return 2
-    from jarvis.desktop.windows_platform import WindowsPlatform, find_browser
-
-    results = run_checks(WindowsPlatform(), find_browser, args.interactive)
-    args.report_dir.mkdir(parents=True, exist_ok=True)
-    target = args.report_dir / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    target.write_text(json.dumps(results, indent=1), encoding="utf-8")
-    print("Python", sys.version.split()[0])
-    print(*summary(results), sep="\n")
-    print("Local report:", target.name)
-    return int(any(not row["ok"] for row in results))
+    progress("Python " + sys.version.split()[0])
+    stage = "layout"
+    try:
+        check_layout(ROOT)
+        stage = "desktop_imports"
+        check_imports()
+        progress("PASS layout and desktop imports")
+        if args.preflight:
+            progress("Preflight only. No Windows probes executed.")
+            return 0
+        if sys.platform != "win32":
+            progress("This smoke test must run on Windows.")
+            return 2
+        stage = "win32_backend"
+        progress("BEGIN " + stage)
+        platform, find_browser = windows_backend()
+        stage = "probes"
+        results = run_checks(platform, find_browser, args.interactive, progress)
+        stage = "save_report"
+        args.report_dir.mkdir(parents=True, exist_ok=True)
+        target = args.report_dir / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        target.write_text(json.dumps(results, indent=1), encoding="utf-8")
+        progress("Local report: " + target.name)
+        return int(any(not row["ok"] for row in results))
+    except Exception as exc:
+        # stdout feeds SHARE.txt. Full diagnostics are redirected to a private local log.
+        progress(f"FAIL {stage}: {type(exc).__name__}")
+        if isinstance(exc, MisplacedInitializer):
+            progress("Wrong jarvis/__init__.py (AI initializer). Use a clean clone. Do not install cost_policy.")
+        elif stage in ("layout", "desktop_imports"):
+            progress("Check the project layout in a fresh clone. Preserve the existing folder.")
+        traceback.print_exc(file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

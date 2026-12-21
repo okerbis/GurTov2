@@ -93,3 +93,67 @@ def test_move_probe_requires_opt_in(monkeypatch):
 def test_mandatory_windows_guard(monkeypatch):
     monkeypatch.setattr(smoke.sys, "platform", "linux")
     assert smoke.main(["--interactive"]) == 2
+
+
+def test_clean_preflight_without_site_packages(tmp_path):
+    import subprocess
+    import sys
+
+    proc = subprocess.run([sys.executable, "-I", "-S", "-B", str(smoke.ROOT / "tools/windows_smoke_test.py"),
+                           "--preflight", "--report-dir", str(tmp_path)], cwd=tmp_path,
+                          capture_output=True, text=True, timeout=15)
+    assert proc.returncode == 0, proc.stderr
+    assert "PASS layout and desktop imports" in proc.stdout
+    assert "No Windows probes executed" in proc.stdout
+    assert not list(tmp_path.iterdir())
+
+
+def test_wrong_package_initializer_is_reported_before_import(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    root = tmp_path / "private-directory"
+    shutil.copytree(smoke.ROOT / "jarvis", root / "jarvis", ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "tools").mkdir()
+    script = root / "tools/windows_smoke_test.py"
+    shutil.copyfile(smoke.__file__, script)
+    shutil.copyfile(root / "jarvis/ai/__init__.py", root / "jarvis/__init__.py")
+    proc = subprocess.run([sys.executable, "-I", "-S", "-B", str(script)], cwd=root,
+                          capture_output=True, text=True, timeout=15)
+    assert proc.returncode == 1
+    assert "FAIL layout: MisplacedInitializer" in proc.stdout
+    assert "private-directory" not in proc.stdout
+    assert "Traceback" in proc.stderr
+    assert "ModuleNotFoundError" not in proc.stderr
+
+
+def test_partial_tree_is_reported_without_paths(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(smoke, "ROOT", tmp_path)
+    assert smoke.main(["--preflight"]) == 1
+    output = capsys.readouterr().out
+    assert "FAIL layout: FileNotFoundError" in output
+    assert str(tmp_path) not in output
+
+
+def test_backend_failure_keeps_traceback_private(monkeypatch, capsys):
+    def broken_backend():
+        raise OSError("private details")
+    monkeypatch.setattr(smoke.sys, "platform", "win32")
+    monkeypatch.setattr(smoke, "windows_backend", broken_backend)
+    assert smoke.main([]) == 1
+    out = capsys.readouterr()
+    assert "PASS layout" in out.out and "FAIL win32_backend: OSError" in out.out
+    assert "private details" in out.err and "private details" not in out.out
+
+
+def test_completed_probes_are_visible_before_later_interruption(monkeypatch):
+    events = []
+    p = desktop()
+    def crash():
+        raise KeyboardInterrupt()
+    p.windows = crash
+    with pytest.raises(KeyboardInterrupt):
+        smoke.run_checks(p, lambda _: None, progress=events.append)
+    assert events[1].startswith("PASS monitors")
+    assert events[-1] == "BEGIN windows"

@@ -11,7 +11,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 223 tests pass; end-to-end simulation passes; **Windows-specific code not yet run on the real PC** |
+| PC agent (Python) | implemented; 228 tests pass; end-to-end simulation passes; **Windows-specific code not yet run on the real PC** |
 | Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
@@ -20,7 +20,24 @@ Full matrix: [PROJECT_STATE.md](PROJECT_STATE.md). Next steps: [HANDOFF.md](HAND
 
 ## Quick start
 
-### First Windows check (no Git required)
+### Windows diagnostics after a package import failure
+
+If the root initializer imports `.cost_policy`, the local files do not match the project.
+Keep that directory intact. In PowerShell, use a new checkout and run the diagnostic there:
+
+```powershell
+$dest = Join-Path $HOME ("JARVIS-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+git clone --depth 1 --single-branch --branch codex/jarvis-windows-validation https://github.com/okerbis/GurTov2.git $dest
+if ($LASTEXITCODE -eq 0) { & "$dest\jarvis-glasses\CHECK_WINDOWS.cmd" }
+```
+
+For an isolated import check only, run `python -I tools/windows_smoke_test.py --preflight` inside
+jarvis-glasses. To prepare missing Pillow, optionally run `.\CHECK_WINDOWS.cmd --prepare`.
+This downloads a Pillow wheel only when needed, into a new project-local .venv. It never replaces an
+existing environment. No full agent setup is needed for smoke tests. If setup fails, other probes
+continue. Each probe emits a BEGIN line so an interruption can be localized without sharing logs.
+
+### Default Windows check (no Git required)
 
 Extract the entire branch ZIP, open `jarvis-glasses` and double-click **CHECK_WINDOWS.cmd**.
 Close private windows before pressing a key. No administrator rights, installs, model calls or uploads.

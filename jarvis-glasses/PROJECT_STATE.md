@@ -7,16 +7,16 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 
 ## Phase 1 — Environment audit
 
-Windows reported Git unavailable in the current shell. ZIP-based CHECK_WINDOWS.cmd is implemented.
-Linux regression tests cover the report and synthetic desktop probes. The CMD launcher, PowerShell
-runtime and live Win32 checks still require local execution. No hardware status has been promoted.
+The Windows launcher and PowerShell audit ran on the PC. Git was detected. The first desktop
+run stopped at package import before any Win32 probes. A fresh checkout and retest are pending.
+No device capability has been promoted. Hardware inventory is kept out of the public repository.
 
 | Item | State |
 |---|---|
 | Container audit (Linux build host: Python 3.13, JDK 21, Gradle 8.14.3, Android SDK 35) | done |
-| Windows PC audit script + model recommendations | implemented, tested (report logic); **script not yet run on the PC** |
+| Windows PC audit script + model recommendations | implemented, tested (report logic); **audit passed on the PC** |
 | Existing JARVIS code | none found in the repository; the audit script lists JARVIS folders on the PC |
-| Hardware of the PC (CPU/GPU/RAM/VRAM/disk/Windows) | **unknown until the user runs the audit** |
+| Hardware of the PC (CPU/GPU/RAM/VRAM/disk/Windows) | audit completed, details private, benchmarks pending |
 
 ## Phase 2 — Core
 | Capability | Implemented | Tested | Notes |
@@ -58,4 +58,4 @@ runtime and live Win32 checks still require local execution. No hardware status 
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 223 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Python 228 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.

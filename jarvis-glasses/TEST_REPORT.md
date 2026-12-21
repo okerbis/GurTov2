@@ -1,6 +1,19 @@
 # Test report
 
-## Windows validation branch · 2026-12-21
+## Follow-up · 2026-12-21
+
+* Actual Windows run from 9b2c9a0: U-1 audit OK. U-10 incomplete at package import,
+  **zero desktop checks confirmed**. No conclusion about display capture or routing.
+* Linux Python 3.12.16: a temporary tree with the wrong root initializer reproduced
+  the original exception. The revised tool flags MisplacedInitializer before loading it.
+  `python -I -S -B tools/windows_smoke_test.py --preflight` passed on clean sources.
+* `python -m pytest -q`: **228 passed**, one AnyIO deprecation warning. Five new tests
+  cover clean, misplaced and missing packages, a simulated backend failure and interrupted probes.
+  `python -m jarvis simulate` and `python tools/gen_golden.py --check` passed.
+* Updated Windows launcher, optional Pillow setup and Win32 probes await PC execution.
+  No new Android build. Do not treat import success as a desktop or glasses test.
+
+## Previous Windows validation branch run · 2026-12-21
 
 Codex reproduced the 215-test baseline on Linux, Python 3.12.16. After edits, `python -m pytest -q`
 passed **223 tests** including eight synthetic tests in `tests/test_windows_checks.py`.

@@ -3,7 +3,27 @@
 Last update: 2026-12-21 (sprint deadline 2026-12-26). Branch: `codex/jarvis-windows-validation`. No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 
-## Windows validation handoff · 2026-12-21
+## Latest field result · 2026-12-21
+
+U-1 succeeded on Windows. The launcher found Git. U-10 stopped at the first Python
+import before any desktop metrics. The reported line at the package root matches
+the AI subpackage initializer. The upstream files are distinct at `9b2c9a0`.
+Copying the AI initializer over the package root in a throwaway checkout reproduced
+`ModuleNotFoundError: jarvis.cost_policy`. How the local copy diverged is unknown.
+Do not install a cost_policy package, edit the guard or overwrite the existing checkout.
+
+Next: use Git to clone the validation branch into a new directory. From jarvis-glasses,
+run `CHECK_WINDOWS.cmd` (optional `--prepare` for missing Pillow in a new local venv).
+The launcher keeps partial progress and an exit code. Review SHARE.txt privately.
+Expect PASS layout and desktop imports before Win32 probes. If that fails, inspect
+the named stage. No private device inventory, screenshots, identifiers or logs in Git.
+
+Changed tools/windows_smoke_test.py, CHECK_WINDOWS.cmd, tests/test_windows_checks.py
+and continuity docs. The new preflight passed on a clean Linux source tree. 228 Python
+tests passed, including a disposable corrupted-copy reproduction. Simulate and golden
+checks passed. Windows retest, phone, glasses and local inference are still pending.
+
+## Earlier Windows validation handoff · 2026-12-21
 
 Base `claude/happy-cannon-oelf0x` at `631428b`. The user observed PowerShell could not
 resolve Git, so clone did not run. This does not establish whether Git is installed.
@@ -31,8 +51,7 @@ not rebuilt. See TEST_REPORT.md. Next agent should triage U-1 and U-10 from actu
 ## Current progress
 * **Phases 2, 3 and 5 are implemented and pass their automated tests in simulation.** This covers the Python PC agent,
   the Android app, desktop control, gates, AI router, vision, memory, voice text processing and the glasses HAL.
-* **Phase 1 (PC audit) is blocked on the user.** The read-only audit script and the recommender are ready, but the
-  PC's hardware is unknown until the user runs it (U-1).
+* **Phase 1 audit (U-1) completed on the PC.** Real model performance remains unmeasured.
 * **Phase 4 (hardware) is researched and has a validation suite**, but nothing has run on real glasses yet. They have
   not arrived, and the family of the "XK One Pro" unit is unknown.
 * **Not run on the real OS or devices:** the Windows Win32 layer, the Android app on the Z Flip 5, and live
@@ -80,7 +99,7 @@ See TEST_REPORT.md.
 
 | Suite | Result |
 |---|---|
-| Python | 223 passed on the validation branch |
+| Python | 228 passed on the validation branch |
 | Android JVM | 40 passed, including 2 Kotlin↔Python contract tests against the real PC server |
 | Simulation | passed |
 | Lint | 0 errors |
@@ -107,7 +126,7 @@ See TEST_REPORT.md.
 * Debug-signed APK only; no release signing yet.
 
 ## Blockers (need the user)
-* U-1: run the PC audit. Model choice and RAM/VRAM limits depend on it.
+* U-10: rerun from a fresh checkout before evaluating Windows desktop control.
 * U-3: install the APK on the Z Flip 5.
 * U-4/U-5: the glasses' Bluetooth name, companion app and, for LensMoo, the owner ID.
 * U-6/U-7: the privacy decision on cloud images, and the colour-vision type.

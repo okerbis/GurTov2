@@ -12,7 +12,8 @@ set "RC=0"
 set "PYLAUNCHER_ALLOW_INSTALL="
 set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"
 echo JARVIS Glasses - Windows diagnostics
-echo No installs or uploads. The smoke test reads screen pixels in memory only.
+echo No reports uploaded. The smoke test reads screen pixels in memory only.
+if /i "%~1"=="--prepare" echo If Pillow is missing, setup will create a local .venv and download Pillow there.
 echo Close sensitive windows first. Press Ctrl+C to cancel.
 pause
 echo JARVIS Windows checks>"%SHARE%"
@@ -56,13 +57,41 @@ set "RC=2"
 goto :report
 
 :smoke
+if /i not "%~1"=="--prepare" goto :runchecks
+%PY% -I -c "from PIL import Image, ImageGrab" >nul 2>&1
+if not errorlevel 1 goto :runchecks
+if exist ".venv" goto :existing
+echo Preparing project-local screen capture dependency...
+%PY% -I -m venv .venv >"%OUT%\setup-local.log" 2>&1
+if errorlevel 1 goto :setupfailed
+".venv\Scripts\python.exe" -I -m pip --isolated --disable-pip-version-check install --no-input --only-binary=:all: "Pillow>=10" >>"%OUT%\setup-local.log" 2>&1
+if errorlevel 1 goto :setupfailed
+set "PY=.venv\Scripts\python.exe"
+echo Pillow: installed inside new project venv>>"%SHARE%"
+goto :runchecks
+
+:existing
+echo Pillow: unavailable - existing .venv left unchanged>>"%SHARE%"
+goto :runchecks
+
+:setupfailed
+echo Pillow: setup failed - check setup-local.log privately>>"%SHARE%"
+
+:runchecks
 echo Running read-only desktop checks...
-%PY% -I -X utf8 tools\windows_smoke_test.py --report-dir "%OUT%" >"%OUT%\smoke-status.txt" 2>"%OUT%\smoke-local.log"
-if errorlevel 1 (
+%PY% -I -u -X utf8 tools\windows_smoke_test.py --report-dir "%OUT%" >"%OUT%\smoke-status.txt" 2>"%OUT%\smoke-local.log"
+set "SMOKE_EXIT=%ERRORLEVEL%"
+if not "%SMOKE_EXIT%"=="0" (
     set "RC=1"
+    echo Smoke exit code: %SMOKE_EXIT%>>"%SHARE%"
     echo Smoke: INCOMPLETE - check results and private smoke-local.log>>"%SHARE%"
 ) else (
-    echo Smoke: completed>>"%SHARE%"
+    if exist "%OUT%\smoke-*.json" (
+        echo Smoke: completed>>"%SHARE%"
+    ) else (
+        echo Smoke: INCOMPLETE - interpreter returned no report>>"%SHARE%"
+        set "RC=1"
+    )
 )
 type "%OUT%\smoke-status.txt" >>"%SHARE%"
 
