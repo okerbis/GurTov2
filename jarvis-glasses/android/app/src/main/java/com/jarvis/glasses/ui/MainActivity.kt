@@ -144,6 +144,12 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
             button("נתק") { JarvisCore.disconnectGlasses() },
         ))
         root.addView(row(
+            button("בדיקת חומרה") { JarvisCore.runHardwareValidation { q, options, answer ->
+                AlertDialog.Builder(this).setTitle(q).setCancelable(false)
+                    .setItems(options.toTypedArray()) { _, i -> answer(i) }.show()
+            } },
+        ))
+        root.addView(row(
             button("הגדרות") { settings() },
             button("קול עברי") { installHebrewVoice() },
             button("ביטול צימוד") { confirmForget() },

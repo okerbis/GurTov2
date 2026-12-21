@@ -281,6 +281,7 @@ object JarvisCore {
     private fun onGlassesEvent(g: GlassesAdapter, ev: GlassesEvent) {
         when (ev) {
             GlassesEvent.AiButton -> {
+                validation?.aiButtonLatch?.let { it.countDown(); return }
                 connection?.send(Messages.glassesEvent("ai_button"))
                 speech.listen(SpeechIO.Mode.COMMAND)
             }
@@ -300,6 +301,31 @@ object JarvisCore {
         val caps = (g?.capabilities() ?: emptyList()).associate { it.name to it.evidence.name }
         c.send(Messages.glassesStatus(g?.family?.name ?: Family.UNKNOWN.name, g?.displayName ?: "",
             g?.connected == true, glassesBattery, caps))
+    }
+
+    // ---------------------------------------------------------------------------------- validation
+    @Volatile private var validation: HardwareValidation? = null
+
+    /** Guided hardware check on the connected glasses; the report goes to the PC (command hardware.report). */
+    fun runHardwareValidation(ask: (String, List<String>, (Int) -> Unit) -> Unit) {
+        val g = glasses
+        if (g == null || !g.connected) { say("חבר קודם את המשקפיים."); return }
+        if (validation != null) return
+        note("בדיקת חומרה התחילה")
+        val v = HardwareValidation(g, { q, o, a -> main.post { ask(q, o, a) } }, { t -> main.post { note(t); say(t) } })
+        validation = v
+        io.execute {
+            val report = runCatching { v.run() }
+            main.post {
+                validation = null
+                report.onSuccess { r ->
+                    note("דוח בדיקת חומרה:\n" + r.toString(1))
+                    val c = connection
+                    if (c != null) c.send(Messages.command("hardware.report", org.json.JSONObject().put("report", r)))
+                    else say("הדוח מוכן ביומן. צמד את המחשב כדי לשמור אותו.")
+                }.onFailure { note("בדיקת החומרה נעצרה: ${it.message}") }
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------- voice

@@ -97,6 +97,21 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_hardware(args) -> int:
+    from .glasses.validation import CHECKS, latest_report, render_markdown
+
+    cfg = _cfg(args)
+    report = latest_report(cfg.data_dir / "hardware_reports") if not args.report else \
+        json.loads(Path(args.report).read_text(encoding="utf-8"))
+    if report is None:
+        print("No hardware report yet. Run 'בדיקת חומרה' in the phone app with the glasses connected.\n")
+        for c in CHECKS:
+            print(f"- {c.id} ({c.kind}): {c.how}")
+        return 1
+    print(render_markdown(report))
+    return 0
+
+
 def cmd_simulate(args) -> int:
     from .simulate import run_simulation
 
@@ -123,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_token)
     sub.add_parser("status").set_defaults(func=cmd_status)
     sub.add_parser("simulate").set_defaults(func=cmd_simulate)
+    p = sub.add_parser("hardware", help="show the latest glasses validation report")
+    p.add_argument("report", nargs="?", help="path to a report JSON (default: latest saved)")
+    p.set_defaults(func=cmd_hardware)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")

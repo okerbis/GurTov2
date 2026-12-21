@@ -63,7 +63,10 @@ class JarvisService : Service() {
 
         fun foregroundTypes(c: Context): Int {
             var t = 0
-            if (granted(c, Manifest.permission.RECORD_AUDIO)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            // The microphone type exists from API 30; on Android 10 the service runs without it.
+            if (Build.VERSION.SDK_INT >= 30 && granted(c, Manifest.permission.RECORD_AUDIO)) {
+                t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
             if (Build.VERSION.SDK_INT < 31 || granted(c, Manifest.permission.BLUETOOTH_CONNECT)) {
                 t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             }

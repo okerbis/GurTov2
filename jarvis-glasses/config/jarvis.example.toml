@@ -1,0 +1,63 @@
+# JARVIS Glasses — example configuration.
+# Copy to %LOCALAPPDATA%\Jarvis\jarvis.toml (or $JARVIS_DATA_DIR/jarvis.toml) and edit.
+# Unknown keys are rejected so typos do not silently change behaviour.
+# Secrets never go here: put them in secrets.toml in the same folder (never in Git) or in environment
+# variables, e.g.  GEMINI_API_KEY = "..."
+
+[server]
+host = "0.0.0.0"          # listen on the LAN (and Tailscale) — TLS + paired-device tokens only
+port = 8765
+public_host = ""          # leave empty to auto-detect LAN/Tailscale addresses for the pairing QR
+pairing_ttl_s = 300
+
+[voice]
+language = "he-IL"
+wake_words = ["ג'רוויס", "jarvis"]   # the phone app has its own copy in Settings
+wake_threshold = 0.78
+stt_backend = "android"   # "android" (phone recogniser) | "faster-whisper" (PC, optional extra)
+whisper_model = "small"
+tts_backend = "android"   # "android" | "sapi" (needs a Hebrew Windows voice)
+
+[desktop]
+search_roots = []         # default: Desktop, Documents, Downloads, Pictures, Videos, Music, OneDrive
+browser = "msedge"        # used for the on-screen viewer / presentations
+[desktop.app_aliases]
+# "המחשבון שלי" = "calc"
+[desktop.monitor_aliases]
+# "טלוויזיה" = 2
+# "מקרן" = 3
+
+[policy]
+confirmation_ttl_s = 60
+auto_approve = []         # only SENSITIVE actions may be listed, e.g. ["window.move", "desktop.open_app"]
+deny = []                 # e.g. ["desktop.input"]
+
+[user]
+language = "he"
+color_vision = "unknown"  # "protan" | "deutan" | "tritan" | "unknown" — tailors colour warnings
+
+# --- AI providers -----------------------------------------------------------------------------------
+# Local first. Paid APIs cannot be enabled: unknown or paid kinds are hard-blocked in code.
+[ai.routes]
+chat = ["ollama", "gemini-free"]
+vision = ["ollama", "gemini-free"]
+
+[[ai.providers]]
+name = "ollama"
+kind = "ollama"
+enabled = true
+base_url = "http://127.0.0.1:11434"
+models = { chat = "gemma3:4b", vision = "gemma3:4b" }   # pick per tools/audit_report.py
+
+[[ai.providers]]
+name = "gemini-free"
+kind = "gemini"
+enabled = false
+# Enable only with a key from a Google AI Studio project that has NO billing account attached.
+# Setting free_tier_attested = true is your statement that this is so; JARVIS also caps its own usage.
+free_tier_attested = false
+allowed_models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+models = { chat = "gemini-2.5-flash", vision = "gemini-2.5-flash" }
+rpm = 5
+rpd = 100
+allow_personal_data = false   # true would allow your photos/notes to be sent to Google

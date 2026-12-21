@@ -19,6 +19,7 @@ from .ai import AIRouter, ChatMessage, ChatRequest
 from .desktop import DesktopController
 from .errors import JarvisError
 from .intents import Intent, parse
+from .glasses.validation import apply_report, save_report, summary_he, validate_report
 from .memory import MemoryStore
 from .security import ConfirmationGate
 from .vision import Garment, ImagePipeline, decode_image, encode_jpeg
@@ -293,6 +294,12 @@ class Agent:
             return reply(f"נמחקו לצמיתות {self.memory.purge()} פריטים.")
         if name == "system.status":
             return reply(self.status_speech(s), self.status(s))
+        if name == "hardware.report":
+            report = validate_report(args.get("report") or {})
+            path = save_report(report, self.memory.db_path.parent / "hardware_reports")
+            caps = {k: c.evidence.value for k, c in apply_report(report).items()}
+            s.glasses["capabilities"] = caps
+            return reply(summary_he(report), {"path": str(path), "capabilities": caps})
         if name == "wireless_display":
             res = self.desktop.wireless_display()
             return reply(res["speech_he"], res)
