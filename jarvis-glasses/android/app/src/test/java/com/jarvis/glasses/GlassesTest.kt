@@ -1,0 +1,220 @@
+package com.jarvis.glasses
+
+import com.jarvis.glasses.glasses.ByteTransport
+import com.jarvis.glasses.glasses.Evidence
+import com.jarvis.glasses.glasses.Family
+import com.jarvis.glasses.glasses.GlassesException
+import com.jarvis.glasses.glasses.GlassesProfiles
+import com.jarvis.glasses.glasses.LensMooProtocol
+import com.jarvis.glasses.glasses.LensMooProtocolException
+import com.jarvis.glasses.glasses.LensMooSession
+import com.jarvis.glasses.glasses.MockGlasses
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class GlassesTest {
+    // ---------------------------------------------------------------------------------- protocol
+    @Test fun goldenVectorsFromPr32() {
+        assertEquals(0x29b1, LensMooProtocol.crc("123456789".toByteArray()))
+        val enc = LensMooProtocol.crypt(0x1234, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".toByteArray())
+        assertEquals("297dd3b84ae60236e301e5adbf4fdbc8253a09ec9ea19e8204d446b8c7d697dcd061d4fd",
+            enc.joinToString("") { "%02x".format(it) })
+    }
+
+    @Test fun nodeRoundTripAndParser() {
+        val f = LensMooProtocol.node(7, 513, "1003", byteArrayOf(0, 76), 2, 0)
+        val frames = LensMooProtocol.Parser().run { feed(f.copyOfRange(0, 10)) + feed(f.copyOfRange(10, f.size) + f) }
+        assertEquals(2, frames.size)
+        val n = LensMooProtocol.nodes(frames[0]).single()
+        assertEquals("1003", n.urn); assertEquals(513, n.pkg); assertArrayEquals(byteArrayOf(0, 76), n.data)
+        assertEquals(2, LensMooProtocol.frameAction(frames[0]))
+        assertEquals(76, LensMooProtocol.batteryPercent(0, n.data))
+    }
+
+    @Test fun parserRejectsCorruption() {
+        val f = LensMooProtocol.node(1, 1, "1001", "{}".toByteArray(), 1, 0)
+        f[f.size - 1] = 0
+        try { LensMooProtocol.Parser().feed(f); fail() } catch (e: LensMooProtocolException) { assertEquals("SJ CRC mismatch", e.message) }
+        try { LensMooProtocol.Parser().feed(ByteArray(16) { 0x55 }); fail() } catch (e: LensMooProtocolException) { assertEquals("Unknown SJ header", e.message) }
+    }
+
+    @Test fun verifyAcceptsGenuineDeviceAnswerOnly() {
+        val req = ByteArray(64) { (48 + it % 40).toByte() }
+        val good = LensMooProtocol.deviceAuthResponse(req)
+        assertTrue(LensMooProtocol.verify(req, good))
+        assertFalse(LensMooProtocol.verify(req, good.copyOf().also { it[20] = (it[20] + 1).toByte() }))
+        assertFalse(LensMooProtocol.verify(req, ByteArray(10)))
+    }
+
+    // ---------------------------------------------------------------------------- identification
+    @Test fun classifiesNamesLikePython() {
+        val rows = Golden.array("glasses_names.json")
+        for (i in 0 until rows.length()) {
+            val o = rows.getJSONObject(i)
+            assertEquals(o.getString("name"), o.getString("family"), GlassesProfiles.classifyName(o.getString("name")).name)
+        }
+    }
+
+    @Test fun nothingIsVerifiedAndDisplayIsNeverAssumed() {
+        for (f in Family.values()) {
+            val caps = GlassesProfiles.forFamily(f)
+            assertEquals(GlassesProfiles.NAMES.toSet(), caps.map { it.name }.toSet())
+            assertTrue(caps.none { it.evidence == Evidence.VERIFIED })
+            val display = caps.single { it.name == "display" }.evidence
+            assertTrue(display == Evidence.UNTESTED || display == Evidence.UNSUPPORTED)
+        }
+    }
+
+    @Test fun mockGlassesCaptureAndFaultInjection() {
+        var n = 0
+        val g = MockGlasses({ byteArrayOf(0xff.toByte(), 0xd8.toByte(), (n++).toByte()) }, latencyMs = 0)
+        try { g.capturePhoto(); fail() } catch (e: GlassesException) { /* not connected */ }
+        g.connect()
+        assertEquals(0, g.capturePhoto()[2].toInt())
+        g.failNextCapture = true
+        try { g.capturePhoto(); fail() } catch (e: GlassesException) { /* injected */ }
+        assertEquals(1, g.capturePhoto()[2].toInt())
+        assertTrue(g.capabilities().all { it.evidence == Evidence.SIMULATED || it.name == "display" })
+    }
+
+    // ------------------------------------------------------------------------- session vs simulator
+    private class Pipe : ByteTransport {
+        val toDevice = PipedOutputStream()
+        val fromPhone = PipedInputStream(toDevice, 1 shl 20)
+        val toPhone = PipedOutputStream()
+        val fromDevice = PipedInputStream(toPhone, 1 shl 20)
+        override val input: InputStream get() = fromDevice
+        override val output: OutputStream get() = toDevice
+        override fun close() { runCatching { toDevice.close() }; runCatching { fromDevice.close() } }
+    }
+
+    /** Device side of the documented LensMoo flows (not a firmware model). */
+    private class SimDevice(private val pipe: Pipe, val owner: String = "owner-123", val battery: Int = 76,
+                            val photo: ByteArray = jpeg(5000), val ignoreUrn: String? = null) {
+        val seen = mutableListOf<String>()
+        private var order = 0
+        private val photos = mutableListOf("IMG_0001.jpg")
+        private val out = pipe.toPhone
+
+        init { Thread(::loop, "sim-device").apply { isDaemon = true; start() } }
+
+        private fun write(b: ByteArray) = synchronized(out) { out.write(b); out.flush() }
+        private fun next(): Int { order = (order + 1) % 253; return order }
+        private fun reply(urn: String, pkg: Int, data: ByteArray) = write(LensMooProtocol.node(next(), pkg, urn, data, 2, 0, 1))
+        private fun event(urn: String, value: Int) = write(LensMooProtocol.node(next(), 0, urn, byteArrayOf(value.toByte()), 1, 0, 1))
+        fun pressAiButton() = write(LensMooProtocol.node(next(), 0, "C001", byteArrayOf(), 1, 0, 1))
+
+        private fun media(type: Int, payload: ByteArray) {
+            val data = ByteBuffer.allocate(5 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+                .put(type.toByte()).putInt(5 + payload.size).put(payload).array()
+            write(LensMooProtocol.envelope(0x4a, next(), 1, data))
+        }
+
+        private fun loop() {
+            val parser = LensMooProtocol.Parser()
+            val buf = ByteArray(8192)
+            try {
+                while (true) {
+                    val n = pipe.fromPhone.read(buf)
+                    if (n <= 0) return
+                    for (f in parser.feed(buf.copyOf(n))) {
+                        if (f[0].toInt() != 0x30 || f[2].toInt() != 1) continue
+                        for (node in LensMooProtocol.nodes(f)) { seen += node.urn; respond(node) }
+                    }
+                }
+            } catch (e: Exception) { /* closed */ }
+        }
+
+        private fun respond(n: LensMooProtocol.Node) {
+            if (n.urn == ignoreUrn) return
+            when (n.urn) {
+                "0002" -> reply("0002", n.pkg, LensMooProtocol.deviceAuthResponse(n.data))
+                "102E" -> {
+                    val len = n.data[17].toInt()
+                    val got = String(n.data, 18, len)
+                    reply("102E", n.pkg, if (got == owner) byteArrayOf(2, 0) else byteArrayOf(2, 1))
+                }
+                "1001" -> reply("1001", n.pkg, JSONObject().put("prod_mode", "XKOENPRO-SIM").put("soft_ver", "0.0.0").toString().toByteArray())
+                "1003" -> reply("1003", n.pkg, byteArrayOf(0, battery.toByte()))
+                "5720" -> { reply("5720", n.pkg, byteArrayOf(0)); event("5710", 0) }
+                "57B0" -> { reply("57B0", n.pkg, byteArrayOf(0)); photos += "IMG_%04d.jpg".format(photos.size + 1); event("57B1", 1) }
+                "7200" -> { reply("7200", n.pkg, byteArrayOf(0)); media(1, photos.joinToString("|").toByteArray()) }
+                "7310" -> reply("7310", n.pkg, byteArrayOf(2))
+                "7300" -> {
+                    reply("7300", n.pkg, byteArrayOf(0))
+                    val half = photo.size / 2
+                    media(0, if (n.data[0].toInt() == 1) photo.copyOfRange(0, half) else photo.copyOfRange(half, photo.size))
+                }
+                else -> reply(n.urn, n.pkg, byteArrayOf(0))
+            }
+        }
+
+        companion object {
+            fun jpeg(size: Int) = ByteArray(size) { (it % 251).toByte() }.also {
+                it[0] = 0xff.toByte(); it[1] = 0xd8.toByte(); it[size - 2] = 0xff.toByte(); it[size - 1] = 0xd9.toByte()
+            }
+        }
+    }
+
+    @Test fun handshakeBatteryAndPhotoAgainstSimulator() {
+        val pipe = Pipe()
+        val dev = SimDevice(pipe)
+        val button = CountDownLatch(1)
+        val s = LensMooSession(pipe, onAiButton = { button.countDown() })
+        s.startReader()
+        val info = s.handshake("owner-123")
+        assertEquals("XKOENPRO-SIM", info.model); assertEquals(76, info.battery)
+        assertEquals(listOf("0001", "0002", "7100", "102E", "7110", "1007", "1001", "1003", "5713"), dev.seen.toList())
+        assertEquals(76, s.battery())
+        val photo = s.capture()
+        assertArrayEquals(dev.photo, photo)
+        dev.pressAiButton()
+        assertTrue(button.await(5, TimeUnit.SECONDS))
+        s.close()
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun wrongOwnerIdIsRejectedWithActionableMessage() {
+        val pipe = Pipe()
+        SimDevice(pipe, owner = "real-owner")
+        val s = LensMooSession(pipe)
+        s.startReader()
+        try { s.handshake("wrong"); fail() } catch (e: GlassesException) { assertTrue(e.messageHe.contains("Owner ID")) }
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun silentDeviceTimesOutAndCloses() {
+        val pipe = Pipe()
+        SimDevice(pipe, ignoreUrn = "7100")
+        val s = LensMooSession(pipe, replyTimeoutMs = 500)
+        s.startReader()
+        try { s.handshake("owner-123"); fail() } catch (e: GlassesException) { assertTrue(e.messageHe.contains("7100")) }
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun linkLossIsReported() {
+        val pipe = Pipe()
+        SimDevice(pipe)
+        val lost = CountDownLatch(1)
+        val s = LensMooSession(pipe, onDisconnected = { lost.countDown() })
+        s.startReader()
+        s.handshake("owner-123")
+        pipe.toPhone.close()
+        assertTrue(lost.await(5, TimeUnit.SECONDS))
+        assertFalse(s.isOpen)
+        try { s.battery(); fail() } catch (e: GlassesException) { /* expected */ }
+    }
+}

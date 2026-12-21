@@ -1,0 +1,16 @@
+JARVIS Glasses Android client
+
+This product includes software derived from CyanBridge / Alternative HeyCyan App and SDK
+(https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK), licensed under the Apache License,
+Version 2.0. Specifically, the LensMoo / XKOENPRO protocol codec and session flow in
+app/src/main/java/com/jarvis/glasses/glasses/LensMooProtocol.kt and LensMooSession.kt are ported from
+pull request #32 of that repository (LensMooProtocol.kt, LensMooSession.kt, LensMooPhotoFlow.kt,
+LensMooCameraStop.kt). Modifications are described in the file headers.
+
+Bluetooth-name classification rules follow CyanBridge's DeviceClassifier (PR #32) and
+BleDeviceClassifier (main branch).
+
+Colour naming follows the user's own Ma-hatzeva app (okerbis/Ma-hatzeva).
+
+Third-party libraries: OkHttp (Apache-2.0), ZXing Android Embedded (Apache-2.0), AndroidX (Apache-2.0).
+You may obtain a copy of the Apache License at http://www.apache.org/licenses/LICENSE-2.0

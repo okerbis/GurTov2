@@ -1,0 +1,205 @@
+{
+ "phrases": [
+  "ג'רוויס",
+  "jarvis"
+ ],
+ "threshold": 0.78,
+ "cases": [
+  {
+   "transcript": "ג'רוויס מה הצבע",
+   "detected": true,
+   "remainder": "מה הצבע",
+   "score": 1.0
+  },
+  {
+   "transcript": "גרוויס תפתח כרום",
+   "detected": true,
+   "remainder": "תפתח כרום",
+   "score": 1.0
+  },
+  {
+   "transcript": "jarvis open chrome",
+   "detected": true,
+   "remainder": "open chrome",
+   "score": 1.0
+  },
+  {
+   "transcript": "Jarvis, what time is it",
+   "detected": true,
+   "remainder": "what time is it",
+   "score": 1.0
+  },
+  {
+   "transcript": "ג׳רביס מה השעה",
+   "detected": true,
+   "remainder": "מה השעה",
+   "score": 1.0
+  },
+  {
+   "transcript": "היי ג'רוויס תזכור שהמפתחות במגירה",
+   "detected": true,
+   "remainder": "תזכור שהמפתחות במגירה",
+   "score": 1.0
+  },
+  {
+   "transcript": "ג'רוויס",
+   "detected": true,
+   "remainder": "",
+   "score": 1.0
+  },
+  {
+   "transcript": "מה הצבע של החולצה",
+   "detected": false,
+   "remainder": "",
+   "score": 0.1667
+  },
+  {
+   "transcript": "תפתח את ג'רוויס בבקשה עכשיו",
+   "detected": true,
+   "remainder": "בבקשה עכשיו",
+   "score": 1.0
+  },
+  {
+   "transcript": "ג'ארוויס תשווה",
+   "detected": true,
+   "remainder": "תשווה",
+   "score": 1.0
+  },
+  {
+   "transcript": "שלום מה שלומך",
+   "detected": false,
+   "remainder": "",
+   "score": 0.19
+  },
+  {
+   "transcript": "jervis show screen two",
+   "detected": true,
+   "remainder": "show screen two",
+   "score": 0.95
+  },
+  {
+   "transcript": "צ'רלי מה הצבע",
+   "detected": false,
+   "remainder": "",
+   "score": 0.3333
+  },
+  {
+   "transcript": "",
+   "detected": false,
+   "remainder": "",
+   "score": 0.0
+  },
+  {
+   "transcript": "ג'רוויס, הצג את התמונה על מסך 2",
+   "detected": true,
+   "remainder": "הצג את התמונה על מסך 2",
+   "score": 1.0
+  }
+ ],
+ "custom_phrases": [
+  "עוזר"
+ ],
+ "custom_cases": [
+  {
+   "transcript": "עוזר מה הצבע",
+   "detected": true,
+   "remainder": "מה הצבע"
+  },
+  {
+   "transcript": "ג'רוויס מה הצבע",
+   "detected": false,
+   "remainder": ""
+  },
+  {
+   "transcript": "העוזר פתח כרום",
+   "detected": true,
+   "remainder": "פתח כרום"
+  }
+ ],
+ "similarity": [
+  {
+   "a": "ג'רוויס",
+   "b": "jarvis",
+   "score": 0.95
+  },
+  {
+   "a": "גרוויס",
+   "b": "ג'רוויס",
+   "score": 1.0
+  },
+  {
+   "a": "כרום",
+   "b": "chrome",
+   "score": 0.3333
+  },
+  {
+   "a": "מסך",
+   "b": "מסכים",
+   "score": 0.7125
+  },
+  {
+   "a": "שלום",
+   "b": "jarvis",
+   "score": 0.19
+  },
+  {
+   "a": "חולצה",
+   "b": "חולצות",
+   "score": 0.7143
+  }
+ ],
+ "normalize": [
+  {
+   "in": "שָׁלוֹם, עולם!",
+   "out": "שלום עולם",
+   "finals": "שלומ עולמ"
+  },
+  {
+   "in": "ג׳רוויס",
+   "out": "ג'רוויס",
+   "finals": "ג'רוויס"
+  },
+  {
+   "in": "מה-הצבע?",
+   "out": "מה הצבע",
+   "finals": "מה הצבע"
+  },
+  {
+   "in": "  Hello   WORLD  ",
+   "out": "hello world",
+   "finals": "hello world"
+  },
+  {
+   "in": "תל־אביב",
+   "out": "תל אביב",
+   "finals": "תל אביב"
+  },
+  {
+   "in": "״ציטוט״",
+   "out": "\"ציטוט\"",
+   "finals": "\"ציטוט\""
+  }
+ ],
+ "transliterate": [
+  {
+   "in": "ג'רוויס",
+   "out": "jrvis"
+  },
+  {
+   "in": "שלום",
+   "out": "shlvm"
+  },
+  {
+   "in": "צ'יפס",
+   "out": "chips"
+  },
+  {
+   "in": "כרום",
+   "out": "krvm"
+  },
+  {
+   "in": "וואטסאפ",
+   "out": "vatsap"
+  }
+ ]
+}

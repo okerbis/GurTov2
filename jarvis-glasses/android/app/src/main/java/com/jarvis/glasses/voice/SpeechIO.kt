@@ -1,0 +1,207 @@
+package com.jarvis.glasses.voice
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+
+/**
+ * Hebrew speech in/out using the phone's own recogniser and TTS engine (no paid API).
+ * Must be used from the main thread. Hebrew availability depends on the installed engines and is
+ * reported with actionable messages instead of failing silently.
+ */
+class SpeechIO(private val context: Context, private val listener: Listener) {
+    enum class Mode { COMMAND, WAKE }
+
+    interface Listener {
+        fun onTranscript(candidates: List<String>, mode: Mode)
+        fun onListening(active: Boolean, mode: Mode)
+        fun onSpeechProblem(messageHe: String, fatal: Boolean)
+        fun onTtsState(ready: Boolean, messageHe: String)
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var listening = false
+    private var mode = Mode.COMMAND
+    private var speaking = 0
+    private var networkErrors = 0
+
+    var ttsReady = false
+        private set
+    var handsFree = false
+        set(v) { field = v; if (v) scheduleWake(300) else if (mode == Mode.WAKE) cancel() }
+    var preferOffline = false
+    var useBluetoothHeadset = false
+        set(v) { field = v; routeAudio(v) }
+
+    val hebrew: Locale = Locale.forLanguageTag("he-IL")
+
+    fun init() {
+        tts = TextToSpeech(context) { status ->
+            main.post {
+                if (status != TextToSpeech.SUCCESS) {
+                    ttsReady = false
+                    listener.onTtsState(false, "מנוע ההקראה בטלפון לא זמין. התקן או הפעל מנוע TTS (למשל Google).")
+                    return@post
+                }
+                tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                val r = tts?.setLanguage(hebrew) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
+                listener.onTtsState(ttsReady, if (ttsReady) "הקראה בעברית זמינה" else
+                    "אין קול עברי במנוע ההקראה. הגדרות ← ניהול כללי ← שפה וקלט ← המרת טקסט לדיבור ← מנוע Google ← התקנת נתוני קול ← עברית.")
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { main.post { speechFinished() } }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) { main.post { speechFinished() } }
+                })
+            }
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            listener.onSpeechProblem("זיהוי דיבור לא זמין בטלפון. ודא שאפליקציית Google מותקנת ומעודכנת.", true)
+        }
+    }
+
+    fun speak(text: String) {
+        if (text.isBlank()) return
+        val t = tts
+        if (t == null || !ttsReady) return
+        if (listening) cancel()
+        speaking++
+        val params = Bundle()
+        if (useBluetoothHeadset) params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_VOICE_CALL)
+        t.speak(text, TextToSpeech.QUEUE_ADD, params, "u${System.nanoTime()}")
+    }
+
+    private var pendingListen: Mode? = null
+
+    /** Start listening once the current speech has finished (so the recogniser does not hear the TTS). */
+    fun listenAfterSpeech(newMode: Mode = Mode.COMMAND) {
+        if (speaking > 0) pendingListen = newMode else listen(newMode)
+    }
+
+    private fun speechFinished() {
+        speaking = maxOf(0, speaking - 1)
+        if (speaking > 0) return
+        val next = pendingListen
+        pendingListen = null
+        when {
+            next != null -> main.postDelayed({ listen(next) }, 250)
+            handsFree && !listening -> scheduleWake(400)
+        }
+    }
+
+    fun listen(newMode: Mode = Mode.COMMAND) {
+        if (speaking > 0 && newMode == Mode.WAKE) return
+        if (listening) cancel()
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { it.setRecognitionListener(callbacks) }
+        }
+        mode = newMode
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "he-IL")
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        listening = true
+        listener.onListening(true, mode)
+        recognizer?.startListening(intent)
+    }
+
+    fun cancel() {
+        main.removeCallbacksAndMessages(WAKE_TOKEN)
+        if (listening) { recognizer?.cancel(); listening = false; listener.onListening(false, mode) }
+    }
+
+    private fun scheduleWake(delayMs: Long) {
+        main.removeCallbacksAndMessages(WAKE_TOKEN)
+        main.postAtTime({ if (handsFree && !listening && speaking == 0) listen(Mode.WAKE) }, WAKE_TOKEN,
+            android.os.SystemClock.uptimeMillis() + delayMs)
+    }
+
+    private val callbacks = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onResults(results: Bundle?) {
+            listening = false
+            networkErrors = 0
+            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            listener.onListening(false, mode)
+            val m = mode
+            if (list.isNotEmpty()) listener.onTranscript(list, m)
+            if (handsFree && speaking == 0) scheduleWake(250)
+        }
+
+        override fun onError(error: Int) {
+            listening = false
+            listener.onListening(false, mode)
+            var retry = 400L
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    if (mode == Mode.COMMAND) listener.onSpeechProblem("לא שמעתי. נסה שוב.", false)
+                }
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                    listener.onSpeechProblem("אין הרשאת מיקרופון לאפליקציה.", true); handsFree = false; return
+                }
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
+                    networkErrors++
+                    retry = minOf(30_000L, 1_000L shl minOf(networkErrors, 5))
+                    listener.onSpeechProblem("זיהוי הדיבור צריך רשת או חבילת עברית לא-מקוונת (הגדרות Google ← קול ← זיהוי דיבור לא מקוון).", false)
+                }
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { recognizer?.cancel(); retry = 1_000 }
+                else -> {
+                    if (Build.VERSION.SDK_INT >= 31 && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
+                        listener.onSpeechProblem("זיהוי דיבור בעברית לא זמין במכשיר. התקן עברית בהגדרות הזיהוי של Google.", true)
+                        handsFree = false
+                        return
+                    }
+                    recognizer?.destroy(); recognizer = null
+                }
+            }
+            if (handsFree && speaking == 0) scheduleWake(retry)
+        }
+    }
+
+    /** Experimental: route microphone and speech through a Bluetooth headset (HFP/SCO), e.g. the glasses. UNTESTED. */
+    private fun routeAudio(on: Boolean) {
+        val am = context.getSystemService(AudioManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT < 31) return
+        if (!on) { am.clearCommunicationDevice(); return }
+        val device = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        if (device == null || !am.setCommunicationDevice(device)) {
+            listener.onSpeechProblem("לא נמצא התקן שמע בלוטות' לניתוב (המשקפיים לא מחוברים כאוזניות?).", false)
+        }
+    }
+
+    fun shutdown() {
+        cancel()
+        recognizer?.destroy(); recognizer = null
+        tts?.shutdown(); tts = null
+        if (useBluetoothHeadset) routeAudio(false)
+    }
+
+    companion object { private val WAKE_TOKEN = Any() }
+}
