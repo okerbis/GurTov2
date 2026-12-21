@@ -11,7 +11,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 236 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and original simulation passed |
+| PC agent (Python) | implemented; 236 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and corrected simulation passed |
 | Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
@@ -75,6 +75,13 @@ py -3 -m venv .venv
 Allow Python through Windows Firewall on **Private** networks when asked.
 
 ### Phone
+
+On the validation branch, the JARVIS Android debug workflow targets the public
+repository on a standard Linux runner. Check a successful run for the debug APK
+archive (three days). Each fresh runner signs with a new debug key. An update
+from a different key may require uninstalling the old build and losing local
+app data. Keep pairing codes private.
+
 Install `android/app/build/outputs/apk/debug/app-debug.apk` (build: `cd android && ./gradlew :app:assembleDebug`),
 tap **סריקת קוד צימוד** and scan the QR code. Then try "מה הצבע?" (uses the phone camera until the glasses
 are connected).

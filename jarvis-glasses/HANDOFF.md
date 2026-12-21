@@ -17,9 +17,10 @@ moved from primary to secondary and back. Other applications remain untested.
 U-2 passed installation and the original local simulation on Windows (9a39b88).
 The old demo checked reply types only. Three rotating mock scenes supplied four
 captures and confused the garment sequence. The corrected four captures and
-outcome checks passed on Linux. Windows rerun pending. See TEST_REPORT.md.
+outcome checks passed on Linux and Windows (4d0a105). See TEST_REPORT.md.
 
-Next: confirm the Android debug APK is available or build with the wrapper
+No Android build tools or APK detected at the checked Windows locations.
+Next: check the JARVIS Android debug workflow for a tested APK or build with the wrapper
 (JDK 17+, SDK 35 and build-tools 35). Pair only when ready. Keep QR and codes private.
 No Ollama setup required.
 
@@ -146,7 +147,6 @@ See TEST_REPORT.md.
 * Debug-signed APK only; no release signing yet.
 
 ## Blockers (need the user)
-* Retest the revised scenario on Windows.
 * U-3: install the APK on the Z Flip 5.
 * U-4/U-5: the glasses' Bluetooth name, companion app and, for LensMoo, the owner ID.
 * U-6/U-7: the privacy decision on cloud images, and the colour-vision type.

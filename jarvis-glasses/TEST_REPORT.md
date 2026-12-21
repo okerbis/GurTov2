@@ -1,5 +1,12 @@
 # Test report
 
+## Windows retest at 4d0a105 · 2026-12-21
+
+Corrected simulation passed on the PC, including matching the saved navy shirt
+with beige and distinguishing navy from purple. Phone, real AI, voice and glasses
+remain untested. The Android workflow passed YAML parsing and shell syntax checks.
+Actual CI build pending. No APK was present in the checked Windows build location.
+
 ## Windows installation and loopback · 2026-12-21
 
 Windows installed the editable package with desktop extras at 9a39b88 and

@@ -9,7 +9,7 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 
 The Windows launcher and PowerShell audit ran on the PC. Git was detected. The first desktop
 run stopped at package import before any Win32 probes. A clean checkout passed imports and all seven read-only probes.
-The Windows extras installed and the original loopback simulation ran on Windows. The corrected color scenario passed on Linux only. No glasses capability has been promoted. Hardware inventory is kept out of the public repository.
+The Windows extras installed and the original loopback simulation ran on Windows. The corrected color scenario also passed on Windows (4d0a105). No glasses capability has been promoted. Hardware inventory is kept out of the public repository.
 
 | Item | State |
 |---|---|

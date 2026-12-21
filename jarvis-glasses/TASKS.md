@@ -4,7 +4,7 @@
 | ID | Action | Why |
 |---|---|---|
 | U-1 | Done: PowerShell audit completed on the PC | keep raw hardware data private |
-| U-2 | Done: Windows extras and original simulation passed. Rerun corrected demo without Ollama. | local server check |
+| U-2 | Done: Windows extras and corrected simulation passed. | local server check |
 | U-3 | Install the APK on the Z Flip 5; grant microphone, camera, notifications, nearby devices | phone client |
 | U-4 | When the glasses arrive: note the Bluetooth name and which official app works with them (LensMoo / TuneBuds / other) | decides the protocol family |
 | U-5 | If LensMoo: find the owner ID (see HARDWARE_VALIDATION.md section Owner ID) | required by the handshake |
