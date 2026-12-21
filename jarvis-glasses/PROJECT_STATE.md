@@ -1,11 +1,16 @@
 # Project state — JARVIS Glasses V1
 
-Updated 2026-12-21. Deadline 2026-12-26. Branch `claude/happy-cannon-oelf0x`.
+Updated 2026-12-21. Deadline 2026-12-26. Branch `codex/jarvis-windows-validation`.
 
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
 
 ## Phase 1 — Environment audit
+
+Windows reported Git unavailable in the current shell. ZIP-based CHECK_WINDOWS.cmd is implemented.
+Linux regression tests cover the report and synthetic desktop probes. The CMD launcher, PowerShell
+runtime and live Win32 checks still require local execution. No hardware status has been promoted.
+
 | Item | State |
 |---|---|
 | Container audit (Linux build host: Python 3.13, JDK 21, Gradle 8.14.3, Android SDK 35) | done |
@@ -53,4 +58,4 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 215 passed; Android 40 passed; simulation passed; Android lint 0 errors.
+See TEST_REPORT.md. Python 223 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.

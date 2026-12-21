@@ -1,7 +1,32 @@
 # Handoff
 
-Last update: 2026-12-21 (sprint deadline 2026-12-26). Branch: `claude/happy-cannon-oelf0x`. No pull request.
+Last update: 2026-12-21 (sprint deadline 2026-12-26). Branch: `codex/jarvis-windows-validation`. No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
+
+## Windows validation handoff · 2026-12-21
+
+Base `claude/happy-cannon-oelf0x` at `631428b`. The user observed PowerShell could not
+resolve Git, so clone did not run. This does not establish whether Git is installed.
+The other location errors follow from the missing checkout and concatenated commands.
+
+1. Download this branch ZIP and extract it. Run `jarvis-glasses\CHECK_WINDOWS.cmd` locally.
+   The launcher calls both tools, without Git or an administrator prompt. Close sensitive windows
+   first. Review and share only `SHARE.txt` privately. The repository is public.
+2. If the full audit is incomplete, inspect `audit-local.log` locally. A limited CIM summary does
+   not count as a complete audit. If Python is missing use 3.11+. If Pillow is missing follow the
+   README venv instructions. After correcting a failure rerun the launcher.
+3. Record actual results only when received. Keep machine identifiers, screenshots, network names,
+   paths and raw diagnostic logs out of Git. No Windows, phone or XK capability is verified here.
+
+Changes: launcher, ignored summary, audit output validation and UTF-8 BOM for Windows PowerShell,
+newest wildcard report handling, synthetic file fixture, screenshot decoding and dimensions in
+memory, private diagnostics and optional move-only Tk probe in place of global Notepad input.
+The first run never types or moves windows. Focus, SendInput, close and casting remain untested.
+
+Codex Linux / Python 3.12.16: `python -m pytest -q` 215 baseline, 223 after edits (one dependency
+deprecation warning). `python -m jarvis simulate` and `python tools/gen_golden.py --check` passed.
+PowerShell syntax parsed with tree-sitter only. No Windows runtime was available. Android unchanged,
+not rebuilt. See TEST_REPORT.md. Next agent should triage U-1 and U-10 from actual user output first.
 
 ## Current progress
 * **Phases 2, 3 and 5 are implemented and pass their automated tests in simulation.** This covers the Python PC agent,
@@ -13,7 +38,7 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 * **Not run on the real OS or devices:** the Windows Win32 layer, the Android app on the Z Flip 5, and live
   Ollama/Gemini.
 
-## Commits on the branch (oldest first)
+## Original development commits (before Windows validation)
 | Commit | Content |
 |---|---|
 | f49219b | errors, config, zero-cost AI router + tests |
@@ -25,7 +50,7 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 | 29fe6da | Windows audit + report, hardware validation suite, Windows smoke test, example config, Colab STT notebook |
 | baa3da1 | Android: file send to PC, screenshot preview, message size cap |
 | 2537658 | Android: fresh LensMoo session per capture, app-owned headset playback (PR #32 findings) |
-| (this commit) | continuity docs; pairing hint text; config comment |
+| 631428b | continuity docs; pairing hint text; config comment |
 
 ## Files (where things are)
 * Python agent: `jarvis/`, which contains `ai/`, `vision/`, `memory/`, `voice/`, `glasses/`, `security/`,
@@ -38,7 +63,7 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
   are never committed.
 * Colab: `colab/hebrew_stt_benchmark.ipynb`.
 
-## Commands executed this sprint (all in the Linux container)
+## Original build commands (Linux container)
 ```bash
 V=<python of a venv with: pip install -e ".[dev]">
 $V -m pytest -q tests/                                   # 215 passed
@@ -55,7 +80,7 @@ See TEST_REPORT.md.
 
 | Suite | Result |
 |---|---|
-| Python | 215 passed |
+| Python | 223 passed on the validation branch |
 | Android JVM | 40 passed, including 2 Kotlin↔Python contract tests against the real PC server |
 | Simulation | passed |
 | Lint | 0 errors |

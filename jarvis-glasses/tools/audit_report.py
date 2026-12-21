@@ -8,6 +8,7 @@ Model sizes are approximate Q4 download sizes from the Ollama library and change
 
 from __future__ import annotations
 
+import glob
 import json
 import re
 import sys
@@ -119,8 +120,10 @@ def recommend(audit: dict) -> Recommendation:
     raw = " ".join(audit.get("wireless_display_raw") or [])
     if raw:
         rec.notes.append(f"Wireless display (Miracast) driver report: {raw}")
-    if audit.get("jarvis_folders"):
-        rec.notes.append("Existing JARVIS-named folders (review before merging): " + ", ".join(audit["jarvis_folders"][:5]))
+    folders = audit.get("jarvis_folders") or []
+    if folders:
+        count = 1 if isinstance(folders, str) else len(folders)
+        rec.notes.append(f"JARVIS-named folders detected: {count}. Review paths in the private local report.")
     return rec
 
 
@@ -151,7 +154,20 @@ def main(argv: list[str]) -> int:
     if not paths:
         print(__doc__)
         return 2
-    audit = json.loads(Path(paths[0]).read_text(encoding="utf-8-sig"))
+    try:
+        candidates = [p for arg in paths for p in (
+            [Path(arg)] if Path(arg).is_file() else map(Path, glob.glob(arg))
+        ) if p.is_file()]
+        if not candidates:
+            print("No audit file found. Run tools/windows_audit.ps1 first.", file=sys.stderr)
+            return 2
+        latest = max(candidates, key=lambda p: (p.stat().st_mtime_ns, p.name))
+        audit = json.loads(latest.read_text(encoding="utf-8-sig"))
+        if not isinstance(audit, dict) or not audit.get("ram_gb") or not audit.get("os"):
+            raise ValueError()
+    except (OSError, ValueError):
+        print("Invalid or incomplete audit. Run tools/windows_audit.ps1 again.", file=sys.stderr)
+        return 2
     rec = recommend(audit)
     print(json.dumps(asdict(rec), ensure_ascii=False, indent=1) if "--json" in argv else render(audit, rec))
     return 0

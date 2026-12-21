@@ -1,104 +1,156 @@
-"""Smoke test of the Windows desktop layer on the real PC (Phase 3 verification).
+"""Run the desktop probes on Windows. No screenshots are saved.
 
-    python tools/windows_smoke_test.py               # read-only checks
-    python tools/windows_smoke_test.py --interactive # also opens Notepad, types, moves and closes it
+python tools/windows_smoke_test.py
+python tools/windows_smoke_test.py --interactive
 
-Read-only mode lists monitors and windows, takes a screenshot of each monitor into a temporary folder,
-scans Start-menu apps, searches files, and reads the Miracast driver report. Nothing is clicked,
-typed, moved or closed unless --interactive is given, and then only in a Notepad window this script
-opened itself. Results are printed and written to smoke-<timestamp>.json next to this script.
+The optional move check owns a temporary Tk window. No global keystrokes,
+Notepad sessions or user documents are involved. Input remains unverified.
 """
-
 from __future__ import annotations
 
+import argparse
+import io
 import json
-import subprocess
 import sys
 import tempfile
 import time
-import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from jarvis.desktop.apps import AppCatalog
+from jarvis.desktop.files import FileIndex
+from jarvis.desktop.platform import order_monitors
+
+
+def monitors(platform):
+    displays = order_monitors(platform.monitors())
+    if not displays or any(min(m.width, m.height) <= 0 for m in displays):
+        raise RuntimeError("No valid desktop displays")
+    return displays
+
+
+def screenshots(platform):
+    from PIL import Image
+
+    sizes = []
+    for m in monitors(platform):
+        with Image.open(io.BytesIO(platform.screenshot(m)), formats=["PNG"]) as img:
+            if img.size != (m.width, m.height):
+                raise ValueError("Unexpected screenshot size")
+            img.load()
+            sizes.append(list(img.size))
+    return sizes
+
+
+def file_search():
+    # A known fixture tests the index even on a PC with no personal documents.
+    with tempfile.TemporaryDirectory(prefix="jarvis-search-") as folder:
+        root = Path(folder)
+        target = root / "jarvis_probe.txt"
+        target.write_text("test", encoding="ascii")
+        hits = FileIndex(roots=[root]).search("probe")
+        if len(hits) != 1 or Path(hits[0].path) != target:
+            raise RuntimeError("Search probe failed")
+    return "fixture found"
+
+
+def move_probe(platform):
+    import ctypes
+    import tkinter as tk
+    from ctypes import wintypes as wt
+
+    target = monitors(platform)[-1]
+    root = tk.Tk()
+    try:
+        root.title("JARVIS display check")
+        tk.Label(root, text="Moving this test window only").pack()
+        root.update()
+        # Tk's HWND is the client area. GA_ROOT returns its own top-level frame.
+        get_root = ctypes.windll.user32.GetAncestor
+        get_root.argtypes = (wt.HWND, wt.UINT)
+        get_root.restype = wt.HWND
+        handle = get_root(root.winfo_id(), 2)
+        if not handle or not any(w.handle == handle for w in platform.windows()):
+            raise RuntimeError("Test window not found")
+        platform.move_window(handle, target.x + 40, target.y + 40, 480, 180)
+        root.update()
+        time.sleep(0.5)
+        window = next((w for w in platform.windows() if w.handle == handle), None)
+        if not window or not target.contains(window.x + window.width // 2, window.y + window.height // 2):
+            raise RuntimeError("Window did not reach requested display")
+        return {"display": target.index}
+    finally:
+        root.destroy()
+
+
+def run_checks(platform, find_browser, interactive=False):
+    results = []
+
+    def check(name, fn):
+        start = time.perf_counter()
+        try:
+            detail = fn()
+            ok = True
+        except Exception as exc:
+            # No exception messages or traces in shared results: paths and titles can be private.
+            ok = False
+            detail = {"error": type(exc).__name__}
+            if isinstance(exc, ModuleNotFoundError) and exc.name == "PIL":
+                detail["missing"] = "Pillow"
+            if isinstance(getattr(exc, "winerror", None), int):
+                detail["winerror"] = exc.winerror
+        results.append({"check": name, "ok": ok, "detail": detail,
+                        "ms": round((time.perf_counter() - start) * 1000)})
+
+    def alias():
+        if not AppCatalog().resolve("כרום"):
+            raise RuntimeError("Missing alias")
+        return "matched"
+
+    check("monitors", lambda: [[m.width, m.height, m.primary] for m in monitors(platform)])
+    check("windows", lambda: len(platform.windows()))
+    check("screenshots", lambda: screenshots(platform))
+    check("start_menu_apps", lambda: sum(e[2] == "start_menu" for e in AppCatalog().entries))
+    check("app_resolve_chrome", alias)
+    check("file_search", file_search)
+    check("browser", lambda: {name: bool(find_browser(name)) for name in ("msedge", "chrome")})
+    check("wireless_display", lambda: platform.wireless_display_report().get("supported"))
+    if interactive:
+        check("interactive_move", lambda: move_probe(platform))
+    return results
+
+
+def summary(results):
+    for row in results:
+        if row["check"] == "wireless_display" and row["ok"]:
+            label = {None: "UNKNOWN", False: "UNSUPPORTED", True: "REPORTED"}[row["detail"]]
+        elif row["check"] == "browser" and row["ok"] and not any(row["detail"].values()):
+            label = "UNAVAILABLE"
+        else:
+            label = "PASS" if row["ok"] else "FAIL"
+        yield f'{label} {row["check"]}: {json.dumps(row["detail"])}'
+
 
 def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interactive", action="store_true")
+    parser.add_argument("--report-dir", type=Path, default=Path(__file__).resolve().parent)
+    args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("This smoke test must run on Windows.")
         return 2
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-    from jarvis.desktop.apps import AppCatalog
-    from jarvis.desktop.files import FileIndex
-    from jarvis.desktop.platform import order_monitors
     from jarvis.desktop.windows_platform import WindowsPlatform, find_browser
 
-    interactive = "--interactive" in argv
-    p = WindowsPlatform()
-    results: list[dict] = []
-
-    def check(name: str, fn):
-        t0 = time.perf_counter()
-        try:
-            detail = fn()
-            results.append({"check": name, "ok": True, "detail": detail, "ms": round((time.perf_counter() - t0) * 1000)})
-            print(f"PASS {name}: {detail}")
-        except Exception as exc:  # report and continue
-            results.append({"check": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}",
-                            "trace": traceback.format_exc(limit=3)})
-            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-
-    out_dir = Path(tempfile.mkdtemp(prefix="jarvis-smoke-"))
-    check("monitors", lambda: [f"{m.index}:{m.width}x{m.height}@{m.x},{m.y}{' primary' if m.primary else ''}"
-                               for m in order_monitors(p.monitors())])
-    check("windows", lambda: f"{len(p.windows())} windows; e.g. " + ", ".join(w.title[:30] for w in p.windows()[:5]))
-
-    def shots():
-        files = []
-        for m in order_monitors(p.monitors()):
-            png = p.screenshot(m)
-            f = out_dir / f"monitor{m.index}.png"
-            f.write_bytes(png)
-            files.append(f"{f} ({len(png) // 1024} KB)")
-        return files
-
-    check("screenshots", shots)
-    check("start_menu_apps", lambda: f"{sum(1 for e in AppCatalog().entries if e[2] == 'start_menu')} shortcuts")
-    check("app_resolve_chrome", lambda: str(AppCatalog().resolve("כרום")))
-    check("file_search", lambda: [h.path for h in FileIndex().search("pdf", limit=3)])
-    check("browser", lambda: {"msedge": find_browser("msedge"), "chrome": find_browser("chrome")})
-    check("wireless_display", lambda: p.wireless_display_report())
-
-    if interactive:
-        def notepad():
-            proc = subprocess.Popen(["notepad.exe"])
-            time.sleep(1.5)
-            mine = [w for w in p.windows() if w.process.lower() == "notepad.exe"]
-            if not mine:
-                raise RuntimeError("Notepad window not found")
-            w = mine[-1]
-            p.focus_window(w.handle)
-            p.send_text("JARVIS בדיקה 123")
-            mons = order_monitors(p.monitors())
-            target = mons[-1]
-            p.move_window(w.handle, target.x + 50, target.y + 50, 800, 500)
-            time.sleep(0.5)
-            moved = [x for x in p.windows() if x.handle == w.handle]
-            p.send_hotkey(["ctrl", "a"])
-            p.send_text(" ")
-            p.close_window(w.handle)
-            time.sleep(0.8)
-            # Notepad may ask to save; leave that dialog to the user rather than clicking anything.
-            return {"moved_to_monitor": target.index, "geometry": moved and (moved[0].x, moved[0].y), "pid": proc.pid}
-
-        check("interactive_notepad", notepad)
-
-    report = out_dir.parent / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    target = Path(__file__).resolve().parent / report.name
-    target.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
-    failed = [r["check"] for r in results if not r["ok"]]
-    print(f"\n{len(results) - len(failed)}/{len(results)} passed. Report: {target}. Screenshots: {out_dir}")
-    return 1 if failed else 0
+    results = run_checks(WindowsPlatform(), find_browser, args.interactive)
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    target = args.report_dir / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    target.write_text(json.dumps(results, indent=1), encoding="utf-8")
+    print("Python", sys.version.split()[0])
+    print(*summary(results), sep="\n")
+    print("Local report:", target.name)
+    return int(any(not row["ok"] for row in results))
 
 
 if __name__ == "__main__":

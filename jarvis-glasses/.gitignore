@@ -28,3 +28,5 @@ android/.idea/
 *.apk
 *.aab
 smoke-*.json
+
+audit-summary.txt

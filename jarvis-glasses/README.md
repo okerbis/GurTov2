@@ -11,7 +11,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 215 tests pass; end-to-end simulation passes; **Windows-specific code not yet run on the real PC** |
+| PC agent (Python) | implemented; 223 tests pass; end-to-end simulation passes; **Windows-specific code not yet run on the real PC** |
 | Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
@@ -20,19 +20,38 @@ Full matrix: [PROJECT_STATE.md](PROJECT_STATE.md). Next steps: [HANDOFF.md](HAND
 
 ## Quick start
 
+### First Windows check (no Git required)
+
+Extract the entire branch ZIP, open `jarvis-glasses` and double-click **CHECK_WINDOWS.cmd**.
+Close private windows before pressing a key. No administrator rights, installs, model calls or uploads.
+This probes the desktop, not the phone or XK glasses. Open the selected **SHARE.txt**, review it and
+share only that summary privately. Never post the raw diagnostics to GitHub. Each run creates a fresh
+folder under `%LOCALAPPDATA%\Jarvis\checks`. If Explorer does not open, see the console for its path.
+
+* The launcher runs `tools\windows_audit.ps1` under the current PowerShell policy. If unavailable it
+  marks the audit incomplete and tries a limited hardware summary. Do not weaken system security settings.
+* The smoke test needs Python 3.11+ and tries the project venv, then `py -3`, then `python`.
+  Missing Python leaves the hardware report usable. Pillow is needed for in-memory screen capture.
+  If missing, complete the venv install below and rerun the launcher. No model or Ollama required.
+* A successful probe is not proof of device support. Miracast is reported separately. No casting,
+  key injection or input automation is performed. The optional `--interactive` check uses Tk to
+  move its own window. It does not touch other apps.
+* To get local recommendations, run `python tools\audit_report.py "FULL_PATH_TO_AUDIT_JSON"`.
+  The log files, recommendation text and JSON are private. The launcher does not commit anything.
+
 ### PC (Windows 10/11)
 ```powershell
 # 1. Audit (read-only) and get model recommendations
-powershell -ExecutionPolicy Bypass -File tools\windows_audit.ps1
+powershell -NoProfile -File tools\windows_audit.ps1
 python tools\audit_report.py tools\audit-*.json
 
 # 2. Install (Python 3.11+)
-py -3.12 -m venv .venv ; .venv\Scripts\activate
-pip install -e ".[windows]"
-winget install Ollama.Ollama ; ollama pull gemma3:4b      # or the model the report recommends
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[windows]"
+# Optional after model selection: install Ollama and pull the recommended local model.
 
 # 3. Run and pair
-python -m jarvis serve --pair        # prints a QR code; also http://127.0.0.1:8766/pair
+.\.venv\Scripts\python.exe -m jarvis serve --pair        # prints a QR code; also http://127.0.0.1:8766/pair
 ```
 Allow Python through Windows Firewall on **Private** networks when asked.
 

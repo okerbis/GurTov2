@@ -1,5 +1,20 @@
 # Test report
 
+## Windows validation branch · 2026-12-21
+
+Codex reproduced the 215-test baseline on Linux, Python 3.12.16. After edits, `python -m pytest -q`
+passed **223 tests** including eight synthetic tests in `tests/test_windows_checks.py`.
+The only warning was an AnyIO pytest-plugin deprecation. Simulation and golden vector checks passed.
+No Windows hardware, display captures, physical devices, live AI calls or Android builds in this run.
+PowerShell parsed with tree-sitter-powershell 0.26.4, which does not verify Windows runtime behavior.
+
+New coverage: BOM and literal wildcard handling, incomplete files, private output, monitor geometry,
+no displays, mismatched capture dimensions, failed probes, interactive opt-in and non-Windows guard.
+Outstanding: run CHECK_WINDOWS.cmd on the actual PC and review the summary. Do not mark a missing
+dependency, unknown Miracast support or partial audit as verified. No SendInput from diagnostics.
+
+## Original build report
+
 Run 2026-12-21 in the Linux build container (Python 3.13, JDK 21, Gradle 8.14.3, Android SDK 35). No Windows PC,
 phone or glasses are attached to the container, so every result below is **tested in simulation** unless it says
 otherwise.
