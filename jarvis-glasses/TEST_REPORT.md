@@ -1,0 +1,52 @@
+# Test report
+
+Run 2026-12-21 in the Linux build container (Python 3.13, JDK 21, Gradle 8.14.3, Android SDK 35). No Windows PC,
+phone or glasses are attached to the container, so every result below is **tested in simulation** unless it says
+otherwise.
+
+## Summary
+| Suite | Command (from `jarvis-glasses/`) | Result |
+|---|---|---|
+| Python unit/integration | `python -m pytest -q tests/` | **215 passed** |
+| End-to-end simulation | `python -m jarvis simulate` | **passed** (mock glasses → colour → memory → gated desktop command → display) |
+| Golden vectors current | `python tools/gen_golden.py --check` | **passed** |
+| Android JVM tests | `cd android && JARVIS_PYTHON=<python> ./gradlew :app:testDebugUnitTest` | **40 passed, 0 failed** (stable over repeated `--rerun-tasks` runs) |
+| Android build | `./gradlew :app:assembleDebug` | **APK built** (`app/build/outputs/apk/debug/app-debug.apk`, ~9 MB, debug-signed) |
+| Android lint | `./gradlew :app:lintDebug` | **0 errors**, 25 warnings (see below) |
+
+`JARVIS_PYTHON` must point at a Python with the agent's requirements; without it the Kotlin↔Python contract test is
+reported as skipped (2 of the 40).
+
+## Required test areas → where they are covered
+| Area (from the sprint brief) | Python | Android |
+|---|---|---|
+| AI routing, quota exhaustion, no paid fallback | `test_ai_router.py` (26): local-first, paid never called even if enabled, no paid fallback when free ones fail, Gemini blocked without free-tier attestation / outside allow-list / Vertex, egress guard, rpm/rpd caps, Pacific-midnight reset, 429 → exhausted → local, persisted quota, personal images stay local | — (phone never calls AI providers) |
+| Image processing | `test_vision.py` (42): CIEDE2000 reference values, Hebrew colour names, dominant colours, lighting, EXIF, two-item compare, matching, CVD warnings, offline describe | `ColorNamerTest` (golden vectors shared with Python) |
+| Hebrew speech pipeline | `test_memory_voice_intents.py`: normalisation, transliteration, wake-word variants/rejection/custom word, speech pipeline with fake STT/TTS engines, intents and slots | `HebrewWakeWordTest` (shared vectors) |
+| Memory retrieval | `test_memory_voice_intents.py`: Hebrew prefixes, stopword queries, soft delete/purge, persistence, visual search by colour | — |
+| Desktop commands | `test_desktop.py` (31) against `FakePlatform`: app resolution (never raw exec), Start-menu scan, file search/open, window move/close, click bounds, Hebrew typing, hotkeys, media keys, screenshots | — |
+| Permission boundaries | `test_server_network.py`: risk classes, auto-approve cannot bypass DESTRUCTIVE/EXTERNAL, FORBIDDEN never asks, reject/expiry, voice "yes" only for a single pending action, one device cannot confirm another's action | `PythonContractTest`: SENSITIVE approve and DESTRUCTIVE reject across the real wire |
+| Network disconnect/reconnect | `test_server_network.py`: pinned TLS pairing, wrong fingerprint, revoked tokens, code attempt limit, reconnect keeps state, exactly-once resend, offline outbox, server restart, newer connection replaces older | `NetworkTest` (9): pinning, pairing host fallback, outbox clear, resend without double execution, oversize refusal, 401 stop, wrong cert, 1012 reconnect; `PythonContractTest` (2) against the real Python server |
+| Multiple displays | `test_desktop.py`: monitor ordering, pick by index/alias, move window to monitor 2, viewer on a chosen monitor, wireless-display parsing | — |
+| Hardware simulation | `test_hardware_sim.py` (25), `test_hardware_validation.py` (13): name classification, nothing VERIFIED before validation, display never assumed, mock fault injection, LensMoo CRC/crypt/framing, session vs simulator, report promotion rules | `GlassesTest` (14): shared vectors, parser, verify, handshake order, battery, photo download, AI button, wrong owner, timeout, link loss, fresh session per capture, failed reopen, missing owner ID |
+| PC audit logic | `test_audit_report.py` (5): model tiers, integrated vs dedicated GPU, actions and warnings | — |
+| Config safety | `test_example_config.py` (2): example config loads, no secret values in repo configs | — |
+
+## Lint warnings (accepted)
+AndroidGradlePluginVersion / GradleDependency / NewerVersionAvailable / OldTargetApi (version nags; upgrading is not
+needed for the sprint) · CustomX509TrustManager (intentional: certificate pinning to the PC's fingerprint) ·
+SetTextI18n · StaticFieldLeak (the app-scoped `JarvisCore` holds the application context only) · UseKtx.
+
+## Not tested (needs the real device or OS)
+| Item | Why not | How it will be verified |
+|---|---|---|
+| Win32 layer (`desktop/windows_platform.py`): SendInput, windows, monitors, screenshots, Start menu, Edge kiosk | Linux container | user runs `tools/windows_smoke_test.py` (U-10) |
+| Windows audit script (`tools/windows_audit.ps1`) | Linux container | user runs it (U-1) |
+| Android on the Z Flip 5: SpeechRecognizer/TTS in Hebrew, foreground service, camera, Keystore, QR scan | no phone | install the APK (U-3) and the first-run checklist in HANDOFF.md |
+| Real glasses (any family), SCO audio routing, AI button | glasses not delivered | HARDWARE_VALIDATION.md procedure |
+| Live Ollama and Gemini | no PC / no key; providers tested against fake HTTP servers | after U-2 / U-8: `python -m jarvis status` and a real question through the app |
+| Hebrew STT accuracy on the PC | needs recordings / GPU | `colab/hebrew_stt_benchmark.ipynb` (U-11) |
+
+## Hebrew STT benchmark
+Not run yet. Paste the notebook's results table here (model, WER, CER, RTF, intent accuracy) and record the choice in
+DECISIONS.md.

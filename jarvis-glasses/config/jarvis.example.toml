@@ -19,7 +19,7 @@ whisper_model = "small"
 tts_backend = "android"   # "android" | "sapi" (needs a Hebrew Windows voice)
 
 [desktop]
-search_roots = []         # default: Desktop, Documents, Downloads, Pictures, Videos, Music, OneDrive
+search_roots = []         # default: Desktop, Documents, Downloads, Pictures, OneDrive (those that exist)
 browser = "msedge"        # used for the on-screen viewer / presentations
 [desktop.app_aliases]
 # "המחשבון שלי" = "calc"

@@ -42,7 +42,7 @@ def cmd_serve(args) -> int:  # pragma: no cover - long running
 def cmd_pair(args) -> int:
     cfg = _cfg(args)
     print(f"Open http://127.0.0.1:{cfg.server.port + 1}/pair on this PC while 'serve' is running,")
-    print("then scan the QR code in the JARVIS Android app (Settings → Pair with PC).")
+    print("then tap 'סריקת קוד צימוד' in the JARVIS Android app and scan the QR code.")
     return 0
 
 
