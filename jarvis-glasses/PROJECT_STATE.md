@@ -58,4 +58,4 @@ The Windows extras installed and the original loopback simulation ran on Windows
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 236 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Python 236 passed and simulation passed on this branch. Android CI retry with preinstalled SDK pending. Original Android run: 40 passed, lint 0 errors.

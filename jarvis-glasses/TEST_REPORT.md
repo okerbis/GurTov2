@@ -5,7 +5,7 @@
 Corrected simulation passed on the PC, including matching the saved navy shirt
 with beige and distinguishing navy from purple. Phone, real AI, voice and glasses
 remain untested. The Android workflow passed YAML parsing and shell syntax checks.
-Actual CI build pending. No APK was present in the checked Windows build location.
+First CI attempt stopped before Gradle because sdkmanager was outside PATH. Retrying with the preinstalled SDK. No APK was present in the checked Windows build location.
 
 ## Windows installation and loopback · 2026-12-21
 

@@ -20,6 +20,7 @@ captures and confused the garment sequence. The corrected four captures and
 outcome checks passed on Linux and Windows (4d0a105). See TEST_REPORT.md.
 
 No Android build tools or APK detected at the checked Windows locations.
+CI uses the runner SDK directly after a missing sdkmanager command.
 Next: check the JARVIS Android debug workflow for a tested APK or build with the wrapper
 (JDK 17+, SDK 35 and build-tools 35). Pair only when ready. Keep QR and codes private.
 No Ollama setup required.
