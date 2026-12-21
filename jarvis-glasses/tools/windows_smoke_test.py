@@ -2,6 +2,7 @@
 
 python tools/windows_smoke_test.py
 python tools/windows_smoke_test.py --interactive
+python tools/windows_smoke_test.py --move-only  # dedicated window, no screenshots
 python tools/windows_smoke_test.py --preflight  # project layout/imports only, any OS
 
 The optional move check owns a temporary Tk window. No global keystrokes,
@@ -83,36 +84,88 @@ def file_search():
     return "fixture found"
 
 
+class NeedExtendedDesktop(RuntimeError):
+    pass
+
+
+class WrongDisplay(RuntimeError):
+    pass
+
+
+def display_route(displays):
+    primary = [m for m in displays if m.primary]
+    if len(primary) != 1 or len(displays) < 2:
+        raise NeedExtendedDesktop()
+    return [primary[0], *(m for m in displays if not m.primary), primary[0]]
+
+
+def round_trip(platform, route, owned_handle, show_step, settle):
+    """The caller can supply only the test window. Check its actual position after each move."""
+    handle = owned_handle()
+    visited = []
+    for step, target in enumerate(route, 1):
+        show_step(step, target)
+        if not handle or owned_handle() != handle:
+            raise WrongDisplay()
+        width, height = min(520, target.width), min(210, target.height)
+        platform.move_window(handle, target.x + (target.width - width) // 2,
+                             target.y + (target.height - height) // 2, width, height)
+        settle()
+        if owned_handle() != handle:
+            raise WrongDisplay()
+        window = next((w for w in platform.windows() if w.handle == handle), None)
+        if not window or window.minimized or min(window.width, window.height) <= 0:
+            raise WrongDisplay()
+        cx, cy = window.x + window.width // 2, window.y + window.height // 2
+        matches = [m for m in monitors(platform) if m.contains(cx, cy)]
+        if matches != [target]:
+            raise WrongDisplay()
+        visited.append(target.index)
+    return {"route": visited, "returned_to_primary": True}
+
+
 def move_probe(platform):
     import ctypes
     import tkinter as tk
     from ctypes import wintypes as wt
 
-    target = monitors(platform)[-1]
+    route = display_route(monitors(platform))
     root = tk.Tk()
     try:
         root.title("JARVIS display check")
-        tk.Label(root, text="Moving this test window only").pack()
+        root.configure(bg="#10263a")
+        root.geometry("520x210")
+        label = tk.Label(root, bg="#10263a", fg="white", font=("Segoe UI", 17, "bold"))
+        label.pack(expand=True)
+        root.bind("<Escape>", lambda event: root.destroy())
         root.update()
         # Tk's HWND is the client area. GA_ROOT returns its own top-level frame.
         get_root = ctypes.windll.user32.GetAncestor
         get_root.argtypes = (wt.HWND, wt.UINT)
         get_root.restype = wt.HWND
-        handle = get_root(root.winfo_id(), 2)
-        if not handle or not any(w.handle == handle for w in platform.windows()):
-            raise RuntimeError("Test window not found")
-        platform.move_window(handle, target.x + 40, target.y + 40, 480, 180)
-        root.update()
-        time.sleep(0.5)
-        window = next((w for w in platform.windows() if w.handle == handle), None)
-        if not window or not target.contains(window.x + window.width // 2, window.y + window.height // 2):
-            raise RuntimeError("Window did not reach requested display")
-        return {"display": target.index}
+
+        def owned_handle():
+            return get_root(root.winfo_id(), 2)
+
+        def show_step(step, target):
+            role = "PRIMARY" if target.primary else "EXTENDED"
+            label.configure(text=f"JARVIS   {step} / {len(route)}\n{role}   #{target.index}")
+            root.update_idletasks()
+
+        def settle():
+            for _ in range(24):
+                root.update()
+                time.sleep(0.05)
+
+        return round_trip(platform, route, owned_handle, show_step, settle)
     finally:
-        root.destroy()
+        try:
+            root.destroy()
+        except tk.TclError:  # already closed via Esc or the system menu
+            pass
 
 
-def run_checks(platform, find_browser, interactive=False, progress=None):
+def run_checks(platform, find_browser, interactive=False, progress=None, *, move_only=False):
     from jarvis.desktop.apps import AppCatalog
 
     results = []
@@ -130,6 +183,8 @@ def run_checks(platform, find_browser, interactive=False, progress=None):
             detail = {"error": type(exc).__name__}
             if isinstance(exc, ModuleNotFoundError) and exc.name == "PIL":
                 detail["missing"] = "Pillow"
+            if isinstance(exc, ModuleNotFoundError) and exc.name in ("_tkinter", "tkinter"):
+                detail["missing"] = "Tk"
             if isinstance(getattr(exc, "winerror", None), int):
                 detail["winerror"] = exc.winerror
         results.append({"check": name, "ok": ok, "detail": detail,
@@ -137,6 +192,10 @@ def run_checks(platform, find_browser, interactive=False, progress=None):
 
         if progress:
             progress(next(summary([results[-1]])))
+
+    if move_only:
+        check("interactive_move", lambda: move_probe(platform))
+        return results
 
     def alias():
         if not AppCatalog().resolve("כרום"):
@@ -175,6 +234,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--interactive", action="store_true")
+    mode.add_argument("--move-only", action="store_true", help="Move only our Tk window, no captures")
     mode.add_argument("--preflight", action="store_true", help="Check layout and imports only, no hardware")
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args(argv)
@@ -195,7 +255,7 @@ def main(argv: list[str]) -> int:
         progress("BEGIN " + stage)
         platform, find_browser = windows_backend()
         stage = "probes"
-        results = run_checks(platform, find_browser, args.interactive, progress)
+        results = run_checks(platform, find_browser, args.interactive, progress, move_only=args.move_only)
         stage = "save_report"
         args.report_dir.mkdir(parents=True, exist_ok=True)
         target = args.report_dir / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.json"

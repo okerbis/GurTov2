@@ -8,7 +8,7 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 ## Phase 1 — Environment audit
 
 The Windows launcher and PowerShell audit ran on the PC. Git was detected. The first desktop
-run stopped at package import before any Win32 probes. A fresh checkout and retest are pending.
+run stopped at package import before any Win32 probes. A clean checkout passed imports and all seven read-only probes.
 No device capability has been promoted. Hardware inventory is kept out of the public repository.
 
 | Item | State |
@@ -36,15 +36,15 @@ No device capability has been promoted. Hardware inventory is kept out of the pu
 ## Phase 3 — Desktop control
 | Capability | Implemented | Tested | Notes |
 |---|---|---|---|
-| App launching (Hebrew/English aliases, Start-menu scan) | yes | fake platform | Win32 path **unverified** |
-| File search/open | yes | yes (real filesystem) | open via shell **unverified** on Windows |
-| Screenshot + analysis | yes | fake platform | multi-monitor capture **unverified** |
+| App launching (Hebrew/English aliases, Start-menu scan) | yes | fake platform | Start menu scan and Chrome resolution passed on Windows. Launch unverified. |
+| File search/open | yes | yes (real filesystem) | Windows fixture search passed. Shell open unverified. |
+| Screenshot + analysis | yes | fake platform | Per-display capture passed on Windows. Only dimensions checked. Analysis unverified. |
 | Mouse/keyboard automation | yes | fake platform | SendInput **unverified** |
-| Window management, multi-monitor placement | yes | fake platform | **unverified** |
+| Window management, multi-monitor placement | yes | simulated round trip | Enumeration passed on Windows. Placement pending U-12. |
 | Media keys | yes | fake platform | **unverified** |
 | Phone→PC file transfer (gated) | yes | server tests | PC→phone: screenshot previews only |
 | Browser presentation / glasses image on a chosen screen | yes (kiosk viewer) | viewer + routing tests | Edge kiosk placement **unverified** |
-| Wireless display (Miracast) | capability detection only | parser tests | no casting automation; Win+K remains manual |
+| Wireless display (Miracast) | capability detection only | parser tests | Windows reported support. Casting untested, Win+K manual. |
 | Remote access | Tailscale address in pairing QR | unit | needs the user's Tailscale sign-in |
 | Confirmation gates | yes | yes | |
 
@@ -58,4 +58,4 @@ No device capability has been promoted. Hardware inventory is kept out of the pu
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 228 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Python 233 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.

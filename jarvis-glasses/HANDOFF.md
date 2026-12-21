@@ -5,6 +5,19 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 
 ## Latest field result · 2026-12-21
 
+U-1 and U-10 passed on the PC after a clean checkout and local Pillow setup.
+The import failure cleared. Seven read-only probes passed across monitor and window
+enumeration, per-display screenshots (dimensions only), Start menu discovery, Chrome
+resolution, fixture search and browser detection. Wireless display support was
+reported by Windows. Casting, input automation and placement remain untested.
+
+Next (U-12): update this branch and run `CHECK_WINDOWS.cmd --move-only` with
+the desktop extended. Watch the numbered Tk window visit each display and return
+to primary. Compare the observed route with the interactive_move result. Esc aborts.
+No captures, dependency installs or private logs needed. Phone and glasses still pending.
+
+## Earlier import failure · 2026-12-21
+
 U-1 succeeded on Windows. The launcher found Git. U-10 stopped at the first Python
 import before any desktop metrics. The reported line at the package root matches
 the AI subpackage initializer. The upstream files are distinct at `9b2c9a0`.
@@ -54,7 +67,7 @@ not rebuilt. See TEST_REPORT.md. Next agent should triage U-1 and U-10 from actu
 * **Phase 1 audit (U-1) completed on the PC.** Real model performance remains unmeasured.
 * **Phase 4 (hardware) is researched and has a validation suite**, but nothing has run on real glasses yet. They have
   not arrived, and the family of the "XK One Pro" unit is unknown.
-* **Not run on the real OS or devices:** the Windows Win32 layer, the Android app on the Z Flip 5, and live
+* **Not run on the real OS or devices:** Windows placement and input automation, the Android app on the Z Flip 5, and live
   Ollama/Gemini.
 
 ## Original development commits (before Windows validation)
@@ -99,14 +112,14 @@ See TEST_REPORT.md.
 
 | Suite | Result |
 |---|---|
-| Python | 228 passed on the validation branch |
+| Python | 233 passed on the validation branch |
 | Android JVM | 40 passed, including 2 Kotlin↔Python contract tests against the real PC server |
 | Simulation | passed |
 | Lint | 0 errors |
 
 ## Known bugs and limitations
 * **Never run on the real OS or devices:**
-  * Win32 code: SendInput, window placement, multi-monitor capture, Edge kiosk.
+  * Win32 code: SendInput, window placement, Edge kiosk.
   * Android runtime behaviour: Hebrew recogniser and TTS availability, foreground service, Keystore, camera, QR scan.
   * LensMoo SPP and SCO audio.
 * Continuous hands-free listening uses Android's recogniser in a loop. Expect start beeps on some devices and extra
@@ -126,7 +139,7 @@ See TEST_REPORT.md.
 * Debug-signed APK only; no release signing yet.
 
 ## Blockers (need the user)
-* U-10: rerun from a fresh checkout before evaluating Windows desktop control.
+* U-12: observe test-window placement on the extended desktop.
 * U-3: install the APK on the Z Flip 5.
 * U-4/U-5: the glasses' Bluetooth name, companion app and, for LensMoo, the owner ID.
 * U-6/U-7: the privacy decision on cloud images, and the colour-vision type.
@@ -150,7 +163,7 @@ The full list with reasons is in TASKS.md.
 5. If anything fails, the app's log line and the PC console show an error code (ARCHITECTURE.md §Error model).
 
 ## Next recommended actions (agents)
-1. Fix what the smoke test (U-10) and the first phone run report. Then promote the verified rows in PROJECT_STATE.md.
+1. Fix what the placement test (U-12) and the first phone run report. Then promote the verified rows in PROJECT_STATE.md.
 2. When the glasses arrive, follow HARDWARE_VALIDATION.md.
    * LensMoo family: fix the port against the report.
    * TuneBuds/AB Mate family: port that path from CyanBridge `main`.

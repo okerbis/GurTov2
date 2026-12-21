@@ -11,6 +11,15 @@ set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "RC=0"
 set "PYLAUNCHER_ALLOW_INSTALL="
 set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"
+set "PROBE="
+if /i "%~1"=="--move-only" (
+    set "PROBE=--move-only"
+    echo JARVIS will move only its own test window across the extended desktop and back.
+    echo No screenshots or installs. Press Ctrl+C now to cancel or Esc during the test.
+    pause
+    echo JARVIS display check>"%SHARE%"
+    goto :python
+)
 echo JARVIS Glasses - Windows diagnostics
 echo No reports uploaded. The smoke test reads screen pixels in memory only.
 if /i "%~1"=="--prepare" echo If Pillow is missing, setup will create a local .venv and download Pillow there.
@@ -78,8 +87,8 @@ goto :runchecks
 echo Pillow: setup failed - check setup-local.log privately>>"%SHARE%"
 
 :runchecks
-echo Running read-only desktop checks...
-%PY% -I -u -X utf8 tools\windows_smoke_test.py --report-dir "%OUT%" >"%OUT%\smoke-status.txt" 2>"%OUT%\smoke-local.log"
+echo Running desktop checks...
+%PY% -I -u -X utf8 tools\windows_smoke_test.py %PROBE% --report-dir "%OUT%" >"%OUT%\smoke-status.txt" 2>"%OUT%\smoke-local.log"
 set "SMOKE_EXIT=%ERRORLEVEL%"
 if not "%SMOKE_EXIT%"=="0" (
     set "RC=1"

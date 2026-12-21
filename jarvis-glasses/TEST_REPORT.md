@@ -1,6 +1,19 @@
 # Test report
 
-## Follow-up · 2026-12-21
+## Windows retest and placement probe · 2026-12-21
+
+U-1 and U-10 passed on the PC after a clean checkout and local Pillow setup.
+The import failure cleared. Seven read-only probes passed across monitor and window
+enumeration, per-display screenshots (dimensions only), Start menu discovery, Chrome
+resolution, fixture search and browser detection. Wireless display support was
+reported by Windows. Casting, input automation and placement remain untested.
+
+Linux suite passed 233 tests with one AnyIO deprecation warning. Simulation and golden
+checks passed. Five tests cover routing with primary last and negative coordinates,
+a no-op move, a changed handle, a single display and isolation from screenshot probes.
+The new Tk/Win32 round trip awaits U-12 on the actual desktop.
+
+## Earlier follow-up · 2026-12-21
 
 * Actual Windows run from 9b2c9a0: U-1 audit OK. U-10 incomplete at package import,
   **zero desktop checks confirmed**. No conclusion about display capture or routing.

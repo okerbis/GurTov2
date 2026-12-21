@@ -4,7 +4,7 @@
 | ID | Action | Why |
 |---|---|---|
 | U-1 | Done: PowerShell audit completed on the PC | keep raw hardware data private |
-| U-2 | Install Python 3.11+ and Ollama, then `ollama pull` the recommended model | local AI (free) |
+| U-2 | Python detected. Install Ollama, then `ollama pull` the recommended model | local AI (free) |
 | U-3 | Install the APK on the Z Flip 5; grant microphone, camera, notifications, nearby devices | phone client |
 | U-4 | When the glasses arrive: note the Bluetooth name and which official app works with them (LensMoo / TuneBuds / other) | decides the protocol family |
 | U-5 | If LensMoo: find the owner ID (see HARDWARE_VALIDATION.md §Owner ID) | required by the handshake |
@@ -12,11 +12,12 @@
 | U-7 | Choose the colour-vision type (protan / deutan / tritan / unknown) | tailors warnings |
 | U-8 | Optional: Gemini key from an AI Studio project **without billing** → `secrets.toml` | free cloud fallback |
 | U-9 | Optional: Tailscale sign-in on PC and phone | access away from home Wi-Fi |
-| U-10 | Rerun CHECK_WINDOWS.cmd from a new Git clone, review and share only SHARE.txt privately | probes the Win32 layer |
+| U-10 | Done: Windows read-only checks passed | casting remains untested |
 | U-11 | Optional: run `colab/hebrew_stt_benchmark.ipynb` with a few recorded commands | picks the PC STT model |
+| U-12 | Run `CHECK_WINDOWS.cmd --move-only` on the extended desktop and observe the return to primary | validates real placement |
 
 ## Agent backlog (priority order)
-1. Fix whatever U-10 (smoke test) and the first phone run reveal; promote verified items in PROJECT_STATE.md.
+1. Fix whatever U-12 (placement) and the first phone run reveal; promote verified items in PROJECT_STATE.md.
 2. Hardware validation run with the real glasses (HARDWARE_VALIDATION.md); fix the LensMoo path or, if the unit
    is TuneBuds/AB Mate, implement that family from CyanBridge main (AB Mate 0xE1/0xE3 photo path).
 3. Route TTS/mic through the glasses (HFP/SCO) once validated; make it the default when it works.

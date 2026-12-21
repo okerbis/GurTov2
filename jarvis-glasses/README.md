@@ -11,7 +11,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 228 tests pass; end-to-end simulation passes; **Windows-specific code not yet run on the real PC** |
+| PC agent (Python) | implemented; 233 tests pass; end-to-end simulation passes; Windows read-only checks passed, placement pending |
 | Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
@@ -52,7 +52,9 @@ folder under `%LOCALAPPDATA%\Jarvis\checks`. If Explorer does not open, see the 
   If missing, complete the venv install below and rerun the launcher. No model or Ollama required.
 * A successful probe is not proof of device support. Miracast is reported separately. No casting,
   key injection or input automation is performed. The optional `--interactive` check uses Tk to
-  move its own window. It does not touch other apps.
+  move its own window. For placement alone run `CHECK_WINDOWS.cmd --move-only` on an extended
+  desktop with Python and Tk. Watch the numbered window return to primary. Esc cancels.
+  This mode skips the audit, screenshots and installs.
 * To get local recommendations, run `python tools\audit_report.py "FULL_PATH_TO_AUDIT_JSON"`.
   The log files, recommendation text and JSON are private. The launcher does not commit anything.
 

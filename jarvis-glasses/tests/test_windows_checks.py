@@ -157,3 +157,44 @@ def test_completed_probes_are_visible_before_later_interruption(monkeypatch):
         smoke.run_checks(p, lambda _: None, progress=events.append)
     assert events[1].startswith("PASS monitors")
     assert events[-1] == "BEGIN windows"
+
+
+def test_round_trip_primary_last_with_negative_origin():
+    p = desktop()
+    original = vars(p._windows[1]).copy()
+    route = smoke.display_route(smoke.monitors(p))
+    result = smoke.round_trip(p, route, lambda: 101, lambda *_: None, lambda: None)
+    assert result == {"route": [2, 1, 2], "returned_to_primary": True}
+    assert len(p.calls) == 3
+    assert all(call[:2] == ("move_window", 101) for call in p.calls)
+    assert vars(p._windows[1]) == original
+
+
+def test_stationary_window_cannot_pass_on_primary(monkeypatch):
+    p = FakePlatform()
+    monkeypatch.setattr(p, "move_window", lambda *_: None)
+    with pytest.raises(smoke.WrongDisplay):
+        smoke.round_trip(p, smoke.display_route(smoke.monitors(p)), lambda: 101,
+                         lambda *_: None, lambda: None)
+
+
+def test_single_screen_cannot_claim_round_trip():
+    with pytest.raises(smoke.NeedExtendedDesktop):
+        smoke.display_route([Monitor(1, "one", 0, 0, 1080, 1920, True)])
+
+
+def test_stale_window_handle_aborts_before_move():
+    p = desktop()
+    handles = iter([101, 102])
+    with pytest.raises(smoke.WrongDisplay):
+        smoke.round_trip(p, smoke.display_route(smoke.monitors(p)), lambda: next(handles),
+                         lambda *_: None, lambda: None)
+    assert not p.calls
+
+
+def test_move_only_has_no_read_only_probes(monkeypatch):
+    p = desktop()
+    monkeypatch.setattr(smoke, "move_probe", lambda platform: {"route": [2, 1, 2]})
+    results = smoke.run_checks(p, lambda name: pytest.fail("browser probe"), move_only=True)
+    assert [r["check"] for r in results] == ["interactive_move"]
+    assert results[0]["ok"] and not p.calls
