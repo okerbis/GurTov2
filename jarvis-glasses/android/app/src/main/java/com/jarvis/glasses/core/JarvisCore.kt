@@ -6,6 +6,12 @@ import android.net.Network
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.jarvis.glasses.assist.Briefing
+import com.jarvis.glasses.assist.CalendarSource
+import com.jarvis.glasses.assist.Reminder
+import com.jarvis.glasses.assist.ReminderAlarms
+import com.jarvis.glasses.assist.ReminderParser
+import com.jarvis.glasses.assist.ReminderStore
 import com.jarvis.glasses.glasses.Family
 import com.jarvis.glasses.glasses.GlassesAdapter
 import com.jarvis.glasses.glasses.GlassesEvent
@@ -17,12 +23,21 @@ import com.jarvis.glasses.net.PairingClient
 import com.jarvis.glasses.protocol.Incoming
 import com.jarvis.glasses.protocol.Messages
 import com.jarvis.glasses.protocol.PairingPayload
+import com.jarvis.glasses.notify.NotificationCenter
+import com.jarvis.glasses.notify.NotificationItem
+import com.jarvis.glasses.store.AlertPolicy
+import com.jarvis.glasses.store.ConversationLog
+import com.jarvis.glasses.store.LocalDb
+import com.jarvis.glasses.store.NotificationStore
+import com.jarvis.glasses.store.Prefs
 import com.jarvis.glasses.store.SecureStore
 import com.jarvis.glasses.vision.ImageUtil
 import com.jarvis.glasses.voice.SpeechIO
 import com.jarvis.glasses.voice.WakeWord
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Process-wide hub: PC link, voice, glasses and the capture flow. UI and the foreground service
@@ -39,7 +54,50 @@ object JarvisCore {
         fun requestPhoneCamera(req: Incoming.CaptureRequest): Boolean = false
     }
 
+    /** Command Center and other observers. Several may be registered; all calls are on the main thread. */
+    interface Observer {
+        fun onAssistant(view: AssistantView) {}
+        fun onLevel(level: Float) {}
+        fun onSpeakProgress(word: Int) {}
+        /** Something shown in labels or pages changed (link, glasses, notifications, reminders, PC data). */
+        fun onDataChanged() {}
+    }
+
     private val main = Handler(Looper.getMainLooper())
+    val observers = LinkedHashSet<Observer>()
+
+    private object MainScheduler : Scheduler {
+        private val h = Handler(Looper.getMainLooper())
+        override fun after(ms: Long, task: () -> Unit): Any = Runnable(task).also { h.postDelayed(it, ms) }
+        override fun cancel(token: Any) = h.removeCallbacks(token as Runnable)
+    }
+
+    lateinit var prefs: Prefs
+        private set
+    lateinit var db: LocalDb
+        private set
+    lateinit var conversation: ConversationLog
+        private set
+    lateinit var reminders: ReminderStore
+        private set
+    /** Visual state of the conversation, driven only by real events. */
+    val assistant = Assistant(MainScheduler) { v -> observers.toList().forEach { it.onAssistant(v) } }
+
+    /** Monitors reported by the PC (desktop.list_monitors), null until known. */
+    var monitors: JSONArray? = null
+        private set
+    /** Memory vault items from the PC (memory.list), null until known. */
+    var memoryItems: JSONArray? = null
+        private set
+    /** ok | offline | unsupported (older PC agent) | error */
+    var memoryState = "offline"
+        private set
+    var waitingNotifications = 0
+        private set
+    var pendingConfirm: Incoming.ConfirmRequest? = null
+        private set
+    private val quiet = HashMap<String, (Incoming) -> Unit>()
+    private val quietDone = ArrayDeque<String>()
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val worker = Executors.newCachedThreadPool()
     private lateinit var app: Context
@@ -83,6 +141,11 @@ object JarvisCore {
         initialized = true
         app = context.applicationContext
         store = SecureStore(app)
+        prefs = Prefs(app)
+        db = LocalDb(app)
+        conversation = ConversationLog(db)
+        reminders = ReminderStore(db)
+        NotificationCenter.init(NotificationStore(db))
         wake = WakeWord(store.wakeWords)
         speech = SpeechIO(app, speechListener).also { it.preferOffline = store.preferOfflineSpeech; it.init() }
         val cm = app.getSystemService(ConnectivityManager::class.java)
@@ -106,7 +169,8 @@ object JarvisCore {
             override fun onState(state: LinkState, detail: String) = main.post {
                 linkState = state; linkDetail = detail
                 if (state == LinkState.AUTH_FAILED || state == LinkState.REPLACED) note(detail)
-                ui?.onStateChanged()
+                if (state != LinkState.CONNECTED) memoryState = "offline"
+                ui?.onStateChanged(); dataChanged()
             }.let { }
 
             override fun onMessage(message: Incoming) { main.post { handle(message) } }
@@ -135,30 +199,52 @@ object JarvisCore {
         connection?.stop(); connection = null
         store.forgetPairing(); store.token = null
         linkState = LinkState.IDLE; linkDetail = ""
-        ui?.onStateChanged()
+        monitors = null; memoryItems = null; memoryState = "offline"
+        ui?.onStateChanged(); dataChanged()
     }
 
     // ------------------------------------------------------------------------------------- messages
     private fun handle(m: Incoming) {
+        // Background queries (monitors, memory vault) never speak or change the visual state.
+        m.inReplyTo?.let { id ->
+            quiet.remove(id)?.let { cb ->
+                quietDone.addLast(id); while (quietDone.size > 50) quietDone.removeFirst()
+                cb(m); return
+            }
+            if (id in quietDone) return
+        }
         when (m) {
-            is Incoming.Welcome -> { pcName = m.pcName; note("מחובר למחשב ${m.pcName}"); sendGlassesStatus() }
+            is Incoming.Welcome -> { pcName = m.pcName; note("מחובר למחשב ${m.pcName}"); sendGlassesStatus(); refreshPcData() }
             is Incoming.Reply -> {
-                if (m.speech.isNotBlank()) { note("ג'רוויס: ${m.speech}"); if (!m.silent) say(m.speech) }
+                if (m.speech.isNotBlank()) { note("ג'רוויס: ${m.speech}"); conversation.add("jarvis", m.speech) }
+                val speak = !m.silent && prefs.speakReplies && m.speech.isNotBlank() && speech.canSpeak(m.speech)
+                assistant.reply(m.inReplyTo, m.speech, speak)
+                if (speak) say(m.speech)
                 m.data.optString("preview_jpeg_b64").takeIf { it.isNotEmpty() }?.let { b64 ->
                     runCatching { java.util.Base64.getDecoder().decode(b64) }.getOrNull()?.let { ui?.onImage(it) }
                     note("(התקבל צילום מסך)")
                 }
             }
-            is Incoming.CaptureRequest -> capture(m)
+            is Incoming.CaptureRequest -> {
+                if (!prefs.visionAllowed) {
+                    assistant.failed("Vision is switched off in Settings, so I did not take a picture.", m.inReplyTo)
+                    speakLine("Vision is switched off, sir. Nothing was captured.", "הראייה כבויה בהגדרות. לא צילמתי.")
+                } else { assistant.working("vision", "Looking"); capture(m) }
+            }
             is Incoming.ConfirmRequest -> {
                 note("אישור נדרש (${m.risk}): ${m.summaryHe}")
+                pendingConfirm = m
+                assistant.confirmNeeded(m.summaryHe, listOf(CcAction("confirm.yes", "Approve"), CcAction("confirm.no", "Cancel", true)))
+                val left = (m.expiresAt * 1000 - System.currentTimeMillis()).toLong().coerceIn(1_000, 300_000)
+                main.postDelayed({ if (pendingConfirm === m) { pendingConfirm = null; if (assistant.view.phase == Phase.NOTICE) assistant.stop() } }, left)
                 say("${m.summaryHe} כן או לא?")
                 ui?.onConfirmRequest(m)
-                // Voice answer: the PC maps "כן"/"לא" to the single pending confirmation of this device.
+                // Voice answer: "כן"/"לא" (or yes/no) answers this confirmation explicitly.
                 speech.listenAfterSpeech(SpeechIO.Mode.COMMAND)
             }
             is Incoming.Error -> {
                 note("שגיאה ${m.code}: ${m.messageHe}${if (m.action.isNotBlank()) " — ${m.action}" else ""}")
+                assistant.failed(m.messageHe, m.inReplyTo)
                 say(m.speech.ifBlank { m.messageHe })
             }
             is Incoming.Ack, is Incoming.Other -> Unit
@@ -169,32 +255,191 @@ object JarvisCore {
         val t = text.trim()
         if (t.isEmpty()) return
         note("אני: $t")
+        conversation.add("user", t)
+        if (localSkill(t)) return
         val c = connection
         if (c == null || !pcConnected) {
             // Offline: the only useful local skill is colour identification on the phone.
             if (Regex("צבע|color|colour").containsMatchIn(t)) {
+                assistant.working("vision", t)
                 capture(Incoming.CaptureRequest("color.identify", null, null, null, "", null)); return
             }
-            if (c == null) { say("הטלפון לא מצומד למחשב."); return }
-            say("המחשב לא מחובר. אשלח את הבקשה כשהחיבור יחזור.")
+            if (c == null) {
+                assistant.userRequest(t, null, false)
+                speakLine("The phone isn't paired with your PC yet, sir.", "הטלפון לא מצומד למחשב."); return
+            }
+            speakLine("Your PC isn't connected. I'll send it the moment the link is back.", "המחשב לא מחובר. אשלח את הבקשה כשהחיבור יחזור.")
         }
-        c.send(Messages.utterance(t))
+        val msg = Messages.utterance(t)
+        if (prefs.alwaysEnglish) msg.put("reply_lang", "en-GB")   // older PC agents ignore unknown fields
+        val id = c.send(msg)
+        assistant.userRequest(t, id, pcConnected)
     }
 
     fun confirm(id: String, approved: Boolean) {
         connection?.send(Messages.confirmResponse(id, approved))
         note(if (approved) "אישרתי" else "ביטלתי")
+        if (pendingConfirm?.confirmationId == id) { pendingConfirm = null; assistant.confirmAnswered(approved) }
     }
 
-    fun command(name: String, args: org.json.JSONObject = org.json.JSONObject()) {
-        val c = connection ?: return say("הטלפון לא מצומד למחשב.")
-        try { c.send(Messages.command(name, args)) } catch (e: IllegalArgumentException) { note(e.message ?: "too large"); say(e.message ?: "") }
+    /** Sends a PC command and shows it as executing. Returns the message id, or null when it could not be sent. */
+    fun command(name: String, args: JSONObject = JSONObject(), target: String? = targetFor(name), label: String = name): String? {
+        val c = connection ?: run { speakLine("The phone isn't paired with your PC yet, sir.", "הטלפון לא מצומד למחשב."); return null }
+        return try {
+            val id = c.send(Messages.command(name, args))
+            if (pcConnected) assistant.working(target, label, id) else assistant.userRequest(label, id, false)
+            id
+        } catch (e: IllegalArgumentException) { note(e.message ?: "too large"); say(e.message ?: ""); assistant.failed(e.message ?: "Too large"); null }
+    }
+
+    private fun targetFor(name: String): String? = when {
+        name.startsWith("desktop.list_monitors") || name.startsWith("display") || name.startsWith("window") -> "displays"
+        name.startsWith("memory") -> "memory"
+        name.startsWith("desktop") || name.startsWith("transfer") || name.startsWith("media") || name == "system.status" -> "desktop"
+        name.startsWith("hardware") -> "glasses"
+        else -> null
+    }
+
+    /** A command whose answer only feeds the screen (never spoken, never shown as activity). */
+    private fun query(name: String, args: JSONObject = JSONObject(), onResult: (Incoming) -> Unit) {
+        val c = connection ?: return
+        if (!pcConnected) return
+        val id = runCatching { c.send(Messages.command(name, args)) }.getOrNull() ?: return
+        quiet[id] = onResult
+    }
+
+    /** Refreshes the PC facts shown on the Command Center (monitors, memory vault). */
+    fun refreshPcData() {
+        query("desktop.list_monitors") { m -> if (m is Incoming.Reply) { monitors = m.data.optJSONArray("monitors"); dataChanged() } }
+        query("memory.list", JSONObject().put("limit", 50)) { m ->
+            when (m) {
+                is Incoming.Reply -> { memoryItems = m.data.optJSONArray("items") ?: JSONArray(); memoryState = "ok" }
+                is Incoming.Error -> memoryState = if (m.code == "PROTO_UNKNOWN_COMMAND") "unsupported" else "error"
+                else -> Unit
+            }
+            dataChanged()
+        }
+    }
+
+    fun dataChanged() = observers.toList().forEach { it.onDataChanged() }
+
+    /** Says [en] when replies are in English (the default), otherwise [he]; never fails silently on a missing voice. */
+    fun speakLine(en: String, he: String) {
+        val text = if (prefs.alwaysEnglish && speech.canSpeak(en)) en else he
+        if (prefs.speakReplies) say(text)
+    }
+
+    // ------------------------------------------------------------------------------ local skills
+    private val YES = Regex("^\\s*(כן|בטח|אשר|yes|yeah|yep|approve|go ahead|do it)\\b", RegexOption.IGNORE_CASE)
+    private val NO = Regex("^\\s*(לא|בטל|no|nope|cancel|don'?t)\\b", RegexOption.IGNORE_CASE)
+    private val BRIEFING = Regex("briefing|brief me|what'?s my day|my day|תדריך|מה יש לי היום|מה הלו\"?ז|סדר היום", RegexOption.IGNORE_CASE)
+    private val NOTIFS = Regex("^\\s*(any )?(new )?(notifications|messages)\\b|^(מה חדש|יש הודעות|הודעות חדשות|התראות)", RegexOption.IGNORE_CASE)
+
+    /** Requests answered on the phone, without the PC or any AI. Returns true when handled. */
+    private fun localSkill(t: String): Boolean {
+        val speak = prefs.speakReplies
+        ReminderParser.parse(t, System.currentTimeMillis())?.let { r ->
+            val id = reminders.add(r.title, r.dueAt, if (r.task) "task" else "reminder")
+            val text = if (r.dueAt == null) "Added to your tasks: ${r.title}." else {
+                ReminderAlarms.schedule(app, id, r.dueAt)
+                val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(r.dueAt))
+                val day = if (java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.UK).let { f -> f.format(java.util.Date(r.dueAt)) != f.format(java.util.Date()) }) " tomorrow" else ""
+                "Very well, sir. I'll remind you to ${r.title}$day at $time" + if (ReminderAlarms.exact(app)) "." else ", give or take ten minutes. Allow exact alarms in Settings for precise timing."
+            }
+            conversation.add("jarvis", text)
+            assistant.local(t, text, speak && speech.canSpeak(text), "reminders")
+            if (speak) say(text)
+            dataChanged()
+            return true
+        }
+        if (BRIEFING.containsMatchIn(t)) { briefing(t); return true }
+        if (NOTIFS.containsMatchIn(t)) {
+            NotificationCenter.read({ it.recent(20, includeDismissed = false).filter { i -> !i.read } }) { items ->
+                val text = if (items.isEmpty()) "Nothing is waiting, sir." else {
+                    val who = items.mapNotNull { it.sender ?: it.app }.distinct()
+                    "${items.size} waiting, from ${who.take(4).joinToString(", ")}${if (who.size > 4) " and others" else ""}."
+                }
+                conversation.add("jarvis", text)
+                assistant.local(t, text, speak && speech.canSpeak(text), "notifications", listOf(CcAction("n.list", "Show all")))
+                if (speak) say(text)
+            }
+            return true
+        }
+        return false
+    }
+
+    /** The daily briefing from local data only (calendar, reminders, notifications, link state). */
+    fun briefing(ask: String = "Briefing") {
+        val now = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        worker.execute {
+            val events = CalendarSource.events(app, now - 3_600_000, now + 86_400_000)
+            val rem = reminders.open().map { it.title to it.due }
+            val waiting = NotificationCenter.repo.recent(50, includeDismissed = false).filter { !it.read }
+            main.post {
+                val g = glasses
+                val gl = if (g != null && g.connected) "The glasses are connected" + (glassesBattery?.let { ", $it percent charged." } ?: ".") else null
+                val text = Briefing.compose(now, zone, events, rem, waiting, prefs.priorityContacts, pcName, pcConnected, gl)
+                conversation.add("jarvis", text)
+                val speak = prefs.speakReplies && speech.canSpeak(text)
+                assistant.local(ask, text, speak, "calendar")
+                if (speak) say(text)
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------- notifications, reminders
+    /** Called by NotificationCenter after storage changed; [newItems] are messages not seen before. */
+    fun notificationsChanged(newItems: List<NotificationItem>) {
+        NotificationCenter.read({ it.waitingCount() }) { n -> waitingNotifications = n; dataChanged() }
+        val item = newItems.lastOrNull() ?: return
+        val cal = java.util.Calendar.getInstance()
+        val minute = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val priority = AlertPolicy.isPriority(item.sender, prefs.priorityContacts)
+        if (!AlertPolicy.shouldAnnounce(prefs.proactiveAlerts, prefs.quietHoursOn, minute, prefs.quietStart, prefs.quietEnd, priority)) return
+        val who = item.sender ?: item.app
+        val actions = buildList {
+            if (NotificationCenter.canReply(item)) add(CcAction("n.reply:${item.id}", "Reply"))
+            add(CcAction("n.read:${item.id}", "Mark read"))
+            add(CcAction("n.list", "Show all"))
+        }
+        assistant.notice("notifications", if (priority) "Priority message" else "New message", "$who · ${item.app}",
+            if (item.sensitive) "Hidden: this looks like a security code. Open ${item.app} to read it." else item.text, actions)
+        if (assistant.view.phase == Phase.NOTICE && prefs.speakReplies) {
+            val line = if (item.sensitive) "A security code has arrived, sir. I've kept it off the screen." else "A message from $who, sir."
+            if (speech.canSpeak(line)) say(line)
+        }
+    }
+
+    fun reminderFired(r: Reminder) {
+        reminders.setDone(r.id)
+        dataChanged()
+        if (!prefs.proactiveAlerts) return
+        assistant.notice("reminders", "Reminder", "", r.title,
+            listOf(CcAction("r.snooze:${r.id}", "In 10 minutes"), CcAction("r.list", "All reminders")))
+        val line = "A reminder, sir: ${r.title}"
+        if (assistant.view.phase == Phase.NOTICE && prefs.speakReplies && speech.canSpeak(line)) say(line)
+    }
+
+    fun snoozeReminder(id: Long, minutes: Int = 10) {
+        val r = reminders.get(id) ?: return
+        val due = System.currentTimeMillis() + minutes * 60_000L
+        reminders.delete(id)
+        val newId = reminders.add(r.title, due, r.kind)
+        ReminderAlarms.schedule(app, newId, due)
+        assistant.stop(); dataChanged()
     }
 
     // -------------------------------------------------------------------------------------- capture
     /** Local buttons use the same flow as a capture_request from the PC. */
-    fun requestCapture(purpose: String, label: String? = null) =
+    fun requestCapture(purpose: String, label: String? = null) {
+        if (!prefs.visionAllowed) {
+            assistant.failed("Vision is switched off in Settings.")
+            speakLine("Vision is switched off, sir.", "הראייה כבויה בהגדרות."); return
+        }
+        assistant.working("vision", "Looking")
         capture(Incoming.CaptureRequest(purpose, null, label, null, "", null))
+    }
 
     private fun capture(req: Incoming.CaptureRequest) {
         val g = glasses
@@ -208,13 +453,14 @@ object JarvisCore {
                     main.post {
                         note("צילום במשקפיים נכשל: ${e.messageHe}")
                         say(e.messageHe)
-                        if (ui?.requestPhoneCamera(req) != true) Unit
+                        if (ui?.requestPhoneCamera(req) != true) assistant.failed(e.messageHe)
                     }
                 }
             }
             return
         }
         if (ui?.requestPhoneCamera(req) == true) return
+        assistant.failed("No camera is available. Connect the glasses or open the app to use the phone camera.")
         say("אין מצלמה זמינה. חבר משקפיים או פתח את האפליקציה כדי לצלם בטלפון.")
     }
 
@@ -222,17 +468,22 @@ object JarvisCore {
     fun deliverImage(jpeg: ByteArray, req: Incoming.CaptureRequest) {
         val c = connection
         if (c != null && pcConnected) {
-            c.send(Messages.image(jpeg, req.purpose, req.question, req.label, req.screen))
+            val id = c.send(Messages.image(jpeg, req.purpose, req.question, req.label, req.screen))
+            assistant.working("vision", "Looking", id)
             return
         }
         if (req.purpose in setOf("color.identify", "identify", "color.match", "color.compare")) {
             val name = runCatching { ImageUtil.centerColor(jpeg) }.getOrNull()
             val text = if (name != null) "המחשב לא מחובר. לפי הטלפון, הצבע במרכז: ${name.he}." else "לא הצלחתי לנתח את התמונה."
-            note(text); say(text)
+            note(text); conversation.add("jarvis", text)
+            val speak = prefs.speakReplies && speech.canSpeak(text)
+            if (name != null) assistant.local("Colour", text, speak, "vision") else assistant.failed(text)
+            if (speak) say(text)
             return
         }
-        if (c == null) { say("הטלפון לא מצומד למחשב."); return }
-        c.send(Messages.image(jpeg, req.purpose, req.question, req.label, req.screen))
+        if (c == null) { assistant.failed("The phone isn't paired with your PC."); say("הטלפון לא מצומד למחשב."); return }
+        val id = c.send(Messages.image(jpeg, req.purpose, req.question, req.label, req.screen))
+        assistant.userRequest("Picture", id, false)
         say("המחשב לא מחובר. אשלח את התמונה כשהחיבור יחזור.")
     }
 
@@ -257,7 +508,7 @@ object JarvisCore {
                     glasses = g; glassesBackoff.reset()
                     glassesDetail = "${g.displayName} מחוברים"
                     note("המשקפיים מחוברים (${g.family.name})"); say("המשקפיים מחוברים.")
-                    sendGlassesStatus(); ui?.onStateChanged()
+                    sendGlassesStatus(); ui?.onStateChanged(); dataChanged()
                 }
             } catch (e: Exception) {
                 val msg = (e as? GlassesException)?.messageHe ?: (e.message ?: e.javaClass.simpleName)
@@ -279,7 +530,7 @@ object JarvisCore {
         glasses = null
         if (g != null) io.execute { g.disconnect() }
         glassesDetail = ""; glassesBattery = null
-        sendGlassesStatus(); ui?.onStateChanged()
+        sendGlassesStatus(); ui?.onStateChanged(); dataChanged()
     }
 
     fun mockFrame(): ByteArray = ImageUtil.synthScene(mockIndex++)
@@ -295,7 +546,7 @@ object JarvisCore {
             is GlassesEvent.Disconnected -> if (glasses === g) {
                 glasses = null; glassesDetail = "המשקפיים התנתקו: ${ev.reason}"
                 note(glassesDetail); say("המשקפיים התנתקו. מנסה להתחבר מחדש.")
-                sendGlassesStatus(); ui?.onStateChanged(); scheduleGlassesRetry()
+                sendGlassesStatus(); ui?.onStateChanged(); dataChanged(); scheduleGlassesRetry()
             }
             is GlassesEvent.Status -> { glassesDetail = ev.text; ui?.onStateChanged() }
         }
@@ -346,13 +597,28 @@ object JarvisCore {
         wake = WakeWord(clean)
     }
 
-    fun say(text: String) = speech.speak(text)
+    fun say(text: String) { speech.speak(text) }
+
+    /** Core tapped on the Command Center: listen, or stop whatever is in progress. */
+    fun coreTapped(canListen: Boolean) {
+        when (assistant.view.phase) {
+            Phase.LISTENING -> { speech.cancel(); assistant.stop() }
+            Phase.SPEAKING -> { speech.stopSpeaking(); assistant.stop() }
+            Phase.THINKING, Phase.EXECUTING -> Unit   // the PC is working; its answer (or a timeout) ends this
+            else -> if (canListen) pushToTalk()
+        }
+    }
 
     private val speechListener = object : SpeechIO.Listener {
         override fun onTranscript(candidates: List<String>, mode: SpeechIO.Mode) {
             if (mode == SpeechIO.Mode.COMMAND || awaitingCommand) {
                 awaitingCommand = false
-                sendText(candidates.first())
+                val first = candidates.first()
+                val pc = pendingConfirm
+                if (pc != null && (YES.containsMatchIn(first) || NO.containsMatchIn(first))) {
+                    note("אני: $first"); confirm(pc.confirmationId, YES.containsMatchIn(first)); return
+                }
+                sendText(first)
                 return
             }
             val best = candidates.map { wake.detect(it) }.maxByOrNull { it.score } ?: return
@@ -361,7 +627,17 @@ object JarvisCore {
             else { awaitingCommand = true; say("כן?"); speech.listenAfterSpeech(SpeechIO.Mode.COMMAND) }
         }
 
-        override fun onListening(active: Boolean, mode: SpeechIO.Mode) { listening = active; ui?.onStateChanged() }
+        override fun onListening(active: Boolean, mode: SpeechIO.Mode) {
+            listening = active
+            if (active && mode == SpeechIO.Mode.COMMAND) assistant.listeningStarted()
+            ui?.onStateChanged()
+        }
+
+        override fun onListenEnded(heard: Boolean, mode: SpeechIO.Mode) { if (mode == SpeechIO.Mode.COMMAND) assistant.listeningStopped(heard) }
+        override fun onPartial(text: String) = assistant.partialTranscript(text)
+        override fun onLevel(level: Float) { if (assistant.view.phase == Phase.LISTENING) observers.toList().forEach { it.onLevel(level) } }
+        override fun onSpeakProgress(word: Int) = observers.toList().forEach { it.onSpeakProgress(word) }
+        override fun onSpeakingDone() = assistant.speechFinished()
 
         override fun onSpeechProblem(messageHe: String, fatal: Boolean) {
             note(messageHe)

@@ -1,0 +1,298 @@
+package com.jarvis.glasses.ui
+
+import android.content.Context
+import android.content.pm.PackageManager
+import com.jarvis.glasses.assist.CalendarEvent
+import com.jarvis.glasses.assist.CalendarSource
+import com.jarvis.glasses.assist.ReminderAlarms
+import com.jarvis.glasses.core.AssistantView
+import com.jarvis.glasses.core.CcAction
+import com.jarvis.glasses.core.JarvisCore
+import com.jarvis.glasses.core.Phase
+import com.jarvis.glasses.net.LinkState
+import com.jarvis.glasses.notify.MonitoredApps
+import com.jarvis.glasses.notify.NotificationCenter
+import com.jarvis.glasses.store.AlertPolicy
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Builds what the Command Center shows. Every value comes from app state, the local database, the Calendar
+ * Provider or the PC; when something is unknown the label says so instead of showing a placeholder number.
+ * The label/page builders do disk and provider reads: call them off the main thread.
+ */
+object CcModel {
+    private val hm = SimpleDateFormat("HH:mm", Locale.UK)
+    private val day = SimpleDateFormat("EEE d MMM", Locale.UK)
+
+    fun assistant(v: AssistantView): JSONObject = JSONObject()
+        .put("phase", v.phase.js).put("status", v.status).put("hint", v.hint).put("ask", v.ask).put("askLive", v.askLive)
+        .put("reply", v.reply).put("speakReveal", v.phase == Phase.SPEAKING).put("target", v.target ?: JSONObject.NULL)
+        .put("actions", JSONArray(v.actions.map { JSONObject().put("id", it.id).put("label", it.label).put("danger", it.danger) }))
+
+    private fun label(name: String, meta: String, attention: Boolean = false) =
+        JSONObject().put("name", name).put("meta", meta).put("attention", attention)
+
+    fun when_(ms: Long, now: Long = System.currentTimeMillis()): String {
+        val d = ms - now
+        return when {
+            d < -60_000 -> "Started ${hm.format(Date(ms))}"
+            d < 60_000 -> "Now"
+            d < 3_600_000 -> "In ${d / 60_000} min"
+            d < 6 * 3_600_000 && sameDay(ms, now) -> "In ${(d + 1_800_000) / 3_600_000} hours".replace("In 1 hours", "In 1 hour")
+            sameDay(ms, now) -> "Today ${hm.format(Date(ms))}"
+            sameDay(ms, now + 86_400_000) -> "Tomorrow ${hm.format(Date(ms))}"
+            else -> "${day.format(Date(ms))}, ${hm.format(Date(ms))}"
+        }
+    }
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val x = Calendar.getInstance().apply { timeInMillis = a }; val y = Calendar.getInstance().apply { timeInMillis = b }
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
+    }
+
+    fun nextEvent(c: Context): CalendarEvent? {
+        val now = System.currentTimeMillis()
+        return CalendarSource.events(c, now, now + 36 * 3_600_000L).firstOrNull { !it.allDay && it.end > now }
+    }
+
+    fun linkMeta(): Pair<String, Boolean> = when (JarvisCore.linkState) {
+        LinkState.CONNECTED -> (JarvisCore.pcName.ifBlank { "Connected" }) to false
+        LinkState.CONNECTING -> "Connecting" to false
+        LinkState.WAITING_RETRY -> "Reconnecting" to true
+        LinkState.AUTH_FAILED -> "Pair again" to true
+        LinkState.REPLACED -> "In use elsewhere" to true
+        else -> (if (JarvisCore.isPaired) "Offline" else "Not paired") to true
+    }
+
+    fun glassesMeta(): Pair<String, Boolean> {
+        val g = JarvisCore.glasses
+        return if (g != null && g.connected) (JarvisCore.glassesBattery?.let { "Battery $it%" } ?: "Connected") to false
+        else (if (JarvisCore.glassesDetail.isNotBlank()) "Not connected" else "Not connected") to false
+    }
+
+    fun labels(c: Context): JSONObject {
+        val o = JSONObject()
+        val (pc, pcWarn) = linkMeta()
+        o.put("desktop", label("Desktop", pc, pcWarn))
+        val (gm, _) = glassesMeta()
+        o.put("glasses", label("Glasses", gm))
+
+        if (!CalendarSource.granted(c)) o.put("calendar", label("Calendar", "Access needed", true))
+        else {
+            val e = nextEvent(c)
+            o.put("calendar", if (e == null) label("Calendar", "Nothing soon")
+            else label("${e.title.take(16)}${if (e.title.length > 16) "…" else ""}, ${hm.format(Date(e.begin))}", when_(e.begin)))
+        }
+
+        val g = JarvisCore.glasses
+        o.put("vision", label("Vision", when {
+            !JarvisCore.prefs.visionAllowed -> "Off"
+            g != null && g.connected -> "Glasses camera"
+            else -> "Phone camera"
+        }))
+
+        val open = JarvisCore.reminders.open()
+        val next = open.filter { it.due != null }.minByOrNull { it.due!! }
+        o.put("reminders", label(if (next != null) "Reminders" else "Reminders", when {
+            next != null -> "${next.title.take(14)} · ${hm.format(Date(next.due!!))}"
+            open.isNotEmpty() -> "${open.size} open ${if (open.size == 1) "task" else "tasks"}"
+            else -> "None set"
+        }))
+
+        val mem = JarvisCore.memoryItems
+        o.put("memory", label("Memory", when (JarvisCore.memoryState) {
+            "ok" -> if (mem == null || mem.length() == 0) "Empty" else "${mem.length()} saved"
+            "unsupported" -> "Update PC agent"
+            "error" -> "Unavailable"
+            else -> "PC offline"
+        }, JarvisCore.memoryState == "unsupported"))
+
+        val mons = JarvisCore.monitors
+        o.put("displays", label("Displays", when {
+            mons != null -> "${mons.length()} ${if (mons.length() == 1) "screen" else "screens"}"
+            JarvisCore.pcConnected -> "Checking"
+            else -> "PC offline"
+        }))
+
+        o.put("notifications", when {
+            !NotificationCenter.hasAccess(c) -> label("Notifications", "Access needed", true)
+            !JarvisCore.prefs.watchNotifications -> label("Notifications", "Off")
+            else -> label("Notifications", JarvisCore.waitingNotifications.let { if (it == 0) "None waiting" else "$it waiting" },
+                JarvisCore.waitingNotifications > 0)
+        })
+        return o
+    }
+
+    // ------------------------------------------------------------------------------------------- pages
+    private fun row(id: String, name: String, line: String, detail: String? = null, link: Boolean = false,
+                    attention: Boolean = false, acts: List<CcAction> = emptyList()) = JSONObject()
+        .put("id", id).put("name", name).put("line", line).put("detail", detail ?: JSONObject.NULL).put("link", link)
+        .put("attention", attention)
+        .put("acts", JSONArray(acts.map { JSONObject().put("id", it.id).put("label", it.label).put("danger", it.danger) }))
+
+    private fun sw(id: String, name: String, line: String, on: Boolean) =
+        JSONObject().put("id", id).put("kind", "switch").put("name", name).put("line", line).put("on", on)
+
+    private fun page(id: String, title: String, rows: List<JSONObject>, back: Boolean = false, note: String? = null,
+                     empty: String? = null, tabOf: String? = null) = JSONObject().put("id", id).put("title", title).put("back", back)
+        .put("note", note ?: "").put("empty", empty ?: "Nothing here yet.").put("rows", JSONArray(rows)).put("tabOf", tabOf ?: id)
+
+    /** The page for [tab]; tabs other than the five nav tabs are sub-pages (notifications, reminders, apps). */
+    fun page(c: Context, tab: String): JSONObject? = when (tab) {
+        "command" -> null
+        "conversations" -> conversations()
+        "memory" -> memory()
+        "workspace" -> workspace(c)
+        "settings" -> settings(c)
+        "notifications" -> notifications(c)
+        "notifyApps" -> notifyApps(c)
+        "reminders" -> remindersPage()
+        else -> null
+    }
+
+    private fun conversations(): JSONObject {
+        val turns = JarvisCore.conversation.recent(80).reversed()
+        val rows = mutableListOf<JSONObject>()
+        var i = 0
+        while (i < turns.size) {
+            val t = turns[i]
+            if (t.role == "user") {
+                val answer = turns.getOrNull(i + 1)?.takeIf { it.role == "jarvis" }
+                rows += row("c${t.ts}", t.text.take(80), when_(t.ts).let { if (it.startsWith("Started")) "${day.format(Date(t.ts))}, ${hm.format(Date(t.ts))}" else it },
+                    answer?.text ?: "No answer recorded.")
+                i += if (answer != null) 2 else 1
+            } else { rows += row("c${t.ts}", "JARVIS", hm.format(Date(t.ts)), t.text); i++ }
+        }
+        return page("conversations", "Conversations", rows.reversed().take(40),
+            empty = "Nothing yet. Touch the core and ask me something.")
+    }
+
+    private fun memory(): JSONObject {
+        val items = JarvisCore.memoryItems
+        val note = when (JarvisCore.memoryState) {
+            "ok" -> null
+            "unsupported" -> "The PC agent is older than this app. Update it to browse the vault here."
+            "error" -> "The PC could not read the vault just now."
+            else -> "The vault lives on your PC. It appears here while the PC is connected."
+        }
+        val rows = mutableListOf<JSONObject>()
+        if (items != null) for (k in 0 until items.length()) {
+            val it = items.optJSONObject(k) ?: continue
+            val text = it.optString("text")
+            val created = (it.optDouble("created", 0.0) * 1000).toLong()
+            rows += row("m${it.optLong("id")}", text.take(40) + if (text.length > 40) "…" else "",
+                (if (created > 0) "Saved ${when_(created).lowercase().let { w -> if (w.startsWith("started")) day.format(Date(created)) else w }}" else "Saved") +
+                    (it.optString("kind").takeIf { k2 -> k2.isNotBlank() && k2 != "fact" }?.let { k2 -> " · $k2" } ?: ""),
+                text, acts = listOf(CcAction("forget", "Forget", true)))
+        }
+        return page("memory", "Memory", rows, note = note, empty = if (note == null) "The vault is empty. Say \"remember that…\" to add something." else "")
+    }
+
+    private fun workspace(c: Context): JSONObject {
+        val (pc, pcWarn) = linkMeta()
+        val mons = JarvisCore.monitors
+        val g = JarvisCore.glasses
+        val access = NotificationCenter.hasAccess(c)
+        val ev = if (CalendarSource.granted(c)) nextEvent(c) else null
+        val open = JarvisCore.reminders.open()
+        val rows = listOf(
+            row("desktop", "Desktop", pc, link = true, attention = pcWarn),
+            row("displays", "Displays", when {
+                mons != null -> (0 until mons.length()).joinToString(", ") { k -> mons.optJSONObject(k)?.let { m ->
+                    m.optString("name").ifBlank { "Screen ${k + 1}" } + if (m.optBoolean("primary")) " (main)" else "" } ?: "" }
+                JarvisCore.pcConnected -> "Checking"
+                else -> "Unknown while the PC is offline"
+            }, link = true),
+            row("glasses", "Glasses and vision", if (g != null && g.connected) "${g.displayName}" + (JarvisCore.glassesBattery?.let { ", battery $it%" } ?: "")
+                else "Not connected · phone camera", link = true),
+            row("notifications", "Notifications", when {
+                !access -> "Access needed"
+                !JarvisCore.prefs.watchNotifications -> "Off"
+                else -> "${JarvisCore.waitingNotifications} waiting"
+            }, link = true, attention = !access),
+            row("calendar", "Calendar", when {
+                !CalendarSource.granted(c) -> "Access needed"
+                ev != null -> "${ev.title} · ${when_(ev.begin)}"
+                else -> "Nothing in the next day and a half"
+            }, link = true, attention = !CalendarSource.granted(c)),
+            row("reminders", "Reminders and tasks", if (open.isEmpty()) "None open" else "${open.size} open", link = true),
+            row("advanced", "Advanced tools", "Pairing, glasses, hardware check, files", link = true),
+        )
+        return page("workspace", "Workspace", rows)
+    }
+
+    private fun settings(c: Context): JSONObject {
+        val p = JarvisCore.prefs
+        val rows = listOf(
+            sw("wake", "Listen for my name", "Microphone stays on; a notification shows it", JarvisCore.speech.handsFree),
+            sw("vision", "Let JARVIS see", "Only when you ask it to look", p.visionAllowed),
+            sw("voice", "Speak replies aloud", "Off keeps text only", p.speakReplies),
+            sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),
+            sw("english", "Always answer in English", "Whatever language you speak", p.alwaysEnglish),
+            sw("alerts", "Proactive alerts", "Announce messages and reminders", p.proactiveAlerts),
+            sw("quiet", "Quiet hours", "${AlertPolicy.hhmm(p.quietStart)}–${AlertPolicy.hhmm(p.quietEnd)} · priority contacts still come through", p.quietHoursOn),
+            sw("briefing", "Morning briefing", "Every day at ${AlertPolicy.hhmm(p.briefingAt)}", p.briefingOn),
+            row("notifyApps", "Notification apps", p.notifyApps.mapNotNull { MonitoredApps.byPkg(it)?.name }.joinToString(", ").ifBlank { "None" }, link = true),
+            row("retention", "Keep notification history", "${p.retentionDays} ${if (p.retentionDays == 1) "day" else "days"}", link = true),
+            row("priority", "Priority contacts", p.priorityContacts.joinToString(", ").ifBlank { "None yet" }, link = true),
+            row("quietTimes", "Quiet hours times", "${AlertPolicy.hhmm(p.quietStart)} to ${AlertPolicy.hhmm(p.quietEnd)}", link = true),
+            row("briefingTime", "Briefing time", AlertPolicy.hhmm(p.briefingAt), link = true),
+            row("exact", "Exact reminder times", if (ReminderAlarms.exact(c)) "Allowed" else "Not allowed · may be up to 10 min late", link = true,
+                attention = !ReminderAlarms.exact(c)),
+            row("calendarAccess", "Calendar access", if (CalendarSource.granted(c)) "Allowed" else "Not allowed", link = true, attention = !CalendarSource.granted(c)),
+            row("notifyAccess", "Notification access", if (NotificationCenter.hasAccess(c)) "Allowed" else "Not allowed", link = true, attention = !NotificationCenter.hasAccess(c)),
+            row("englishVoice", "English voice", if (JarvisCore.speech.englishReady) "Installed" else "Not installed · replies stay on screen", link = true,
+                attention = !JarvisCore.speech.englishReady),
+            row("history", "Delete notification history", "Removes everything stored on this phone", acts = listOf(CcAction("deleteHistory", "Delete all", true))),
+            row("advanced", "Advanced tools", "Pairing, glasses, hardware check, files", link = true),
+        )
+        return page("settings", "Settings", rows)
+    }
+
+    private fun notifications(c: Context): JSONObject {
+        if (!NotificationCenter.hasAccess(c)) return page("notifications", "Notifications", listOf(
+            row("grant", "Allow notification access", "Step 1 of 2", link = true, attention = true),
+            row("restricted", "Blocked? Allow restricted settings", "App info → ⋮ → Allow restricted settings", link = true)),
+            back = true, tabOf = "command", note = "JARVIS reads only the apps you choose. Everything stays on this phone.")
+        val items = NotificationCenter.repo.recent(60)
+        val rows = items.map { n ->
+            val acts = buildList {
+                if (NotificationCenter.canReply(n)) add(CcAction("reply", "Reply"))
+                if (!n.read && !n.dismissed) add(CcAction("read", "Mark read"))
+            }
+            row(n.id, (n.sender ?: n.app).take(40), "${n.app} · ${hm.format(Date(n.timestamp))}" +
+                (if (n.conversation != null && n.conversation != n.sender) " · ${n.conversation}" else "") +
+                (if (n.dismissed) " · cleared" else if (!n.read) " · new" else ""),
+                if (n.sensitive) "Hidden: looks like a security code. Open ${n.app} to read it." else n.text,
+                attention = !n.read && !n.dismissed, acts = acts)
+        }
+        return page("notifications", "Notifications", rows, back = true, tabOf = "command",
+            note = if (!JarvisCore.prefs.watchNotifications) "Watching is off in Settings." else null,
+            empty = "Nothing yet from ${JarvisCore.prefs.notifyApps.mapNotNull { MonitoredApps.byPkg(it)?.name }.joinToString(", ")}.")
+    }
+
+    private fun notifyApps(c: Context): JSONObject {
+        val sel = JarvisCore.prefs.notifyApps
+        val rows = MonitoredApps.SUPPORTED.map { a ->
+            val installed = runCatching { c.packageManager.getApplicationInfo(a.pkg, 0); true }.getOrElse { it !is PackageManager.NameNotFoundException }
+            sw(a.pkg, a.name, if (installed) "Installed" else "Not installed on this phone", a.pkg in sel)
+        }
+        return page("notifyApps", "Notification apps", rows, back = true, tabOf = "settings",
+            note = "Only these apps are read. Sender, title, text and time are stored on this phone for the period you choose.")
+    }
+
+    private fun remindersPage(): JSONObject {
+        val rows = mutableListOf(row("add", "Add a reminder or task", "Or say \"remind me in 10 minutes to…\"", link = true))
+        JarvisCore.reminders.open().forEach { r ->
+            rows += row("r${r.id}", r.title.take(60), r.due?.let { when_(it) } ?: "Task",
+                r.title, attention = r.due != null && r.due < System.currentTimeMillis(),
+                acts = listOf(CcAction("done", "Done"), CcAction("delete", "Delete", true)))
+        }
+        return page("reminders", "Reminders", rows, back = true, tabOf = "command")
+    }
+}

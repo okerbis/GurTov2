@@ -29,6 +29,16 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         fun onListening(active: Boolean, mode: Mode)
         fun onSpeechProblem(messageHe: String, fatal: Boolean)
         fun onTtsState(ready: Boolean, messageHe: String)
+        /** Best partial transcript while listening (COMMAND mode only). */
+        fun onPartial(text: String) {}
+        /** Microphone level 0..1 while listening. */
+        fun onLevel(level: Float) {}
+        /** A listening session ended; [heard] is false after an error, a timeout or [cancel]. */
+        fun onListenEnded(heard: Boolean, mode: Mode) {}
+        /** The engine started word [word] (1-based) of the utterance being spoken, when it reports ranges. */
+        fun onSpeakProgress(word: Int) {}
+        /** Everything queued has been spoken (or speech was stopped). */
+        fun onSpeakingDone() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -41,6 +51,9 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
 
     var ttsReady = false
         private set
+    /** An English (preferably British) voice is installed. */
+    var englishReady = false
+        private set
     var handsFree = false
         set(v) { field = v; if (v) scheduleWake(300) else if (mode == Mode.WAKE) cancel() }
     var preferOffline = false
@@ -48,6 +61,8 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         set(v) { field = v; routeAudio(v) }
 
     val hebrew: Locale = Locale.forLanguageTag("he-IL")
+    val british: Locale = Locale.UK
+    private val texts = HashMap<String, String>()
 
     fun init() {
         tts = TextToSpeech(context) { status ->
@@ -59,13 +74,21 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
                 }
                 tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                val en = tts?.isLanguageAvailable(british) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                englishReady = en >= TextToSpeech.LANG_AVAILABLE
                 val r = tts?.setLanguage(hebrew) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
                 listener.onTtsState(ttsReady, if (ttsReady) "הקראה בעברית זמינה" else
                     "אין קול עברי במנוע ההקראה. הגדרות ← ניהול כללי ← שפה וקלט ← המרת טקסט לדיבור ← מנוע Google ← התקנת נתוני קול ← עברית.")
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
+                    override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                        val text = id?.let { synchronized(texts) { texts[it] } } ?: return
+                        val word = wordIndexAt(text, start)
+                        main.post { listener.onSpeakProgress(word) }
+                    }
                     override fun onDone(id: String?) {
+                        if (id != null) synchronized(texts) { texts.remove(id) }
                         main.post {
                             if (id?.startsWith("file:") == true) playFile(java.io.File(id.removePrefix("file:"))) else speechFinished()
                         }
@@ -85,14 +108,32 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         }
     }
 
-    fun speak(text: String) {
-        if (text.isBlank()) return
-        val t = tts
-        if (t == null || !ttsReady) return
+    /** True when an installed voice can read [text] (Hebrew text needs the Hebrew voice, other text English). */
+    fun canSpeak(text: String): Boolean = tts != null && if (isHebrew(text)) ttsReady else englishReady
+
+    /** Returns false when nothing will be spoken (no engine or no voice for the text's language). */
+    fun speak(text: String): Boolean {
+        if (text.isBlank()) return false
+        val t = tts ?: return false
+        if (!canSpeak(text)) return false
         if (listening) cancel()
-        if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) { speakThroughHeadset(text); return }
+        t.setLanguage(if (isHebrew(text)) hebrew else british)
+        if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) { speakThroughHeadset(text); return true }
         speaking++
-        t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "u${System.nanoTime()}")
+        val id = "u${System.nanoTime()}"
+        synchronized(texts) { texts[id] = text }
+        t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), id)
+        return true
+    }
+
+    /** Stop speaking now and drop anything queued. */
+    fun stopSpeaking() {
+        tts?.stop()
+        fileQueue.clear(); fileActive = false
+        runCatching { player?.stop(); player?.release() }; player = null
+        synchronized(texts) { texts.clear() }
+        pendingListen = null
+        if (speaking > 0) { speaking = 0; listener.onSpeakingDone() }
     }
 
     // --- Glasses / headset playback -----------------------------------------------------------
@@ -158,6 +199,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     private fun speechFinished() {
         speaking = maxOf(0, speaking - 1)
         if (speaking > 0) return
+        listener.onSpeakingDone()
         val next = pendingListen
         pendingListen = null
         when {
@@ -178,6 +220,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "he-IL")
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, newMode == Mode.COMMAND)
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         listening = true
@@ -187,7 +230,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
 
     fun cancel() {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
-        if (listening) { recognizer?.cancel(); listening = false; listener.onListening(false, mode) }
+        if (listening) { recognizer?.cancel(); listening = false; listener.onListening(false, mode); listener.onListenEnded(false, mode) }
     }
 
     private fun scheduleWake(delayMs: Long) {
@@ -199,10 +242,13 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     private val callbacks = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) { if (mode == Mode.COMMAND) listener.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
-        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onPartialResults(partialResults: Bundle?) {
+            val best = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (mode == Mode.COMMAND && !best.isNullOrBlank()) listener.onPartial(best)
+        }
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onResults(results: Bundle?) {
@@ -212,12 +258,14 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
             listener.onListening(false, mode)
             val m = mode
             if (list.isNotEmpty()) listener.onTranscript(list, m)
+            listener.onListenEnded(list.isNotEmpty(), m)
             if (handsFree && speaking == 0) scheduleWake(250)
         }
 
         override fun onError(error: Int) {
             listening = false
             listener.onListening(false, mode)
+            listener.onListenEnded(false, mode)
             var retry = 400L
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
@@ -265,5 +313,20 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         if (useBluetoothHeadset) routeAudio(false)
     }
 
-    companion object { private val WAKE_TOKEN = Any() }
+    companion object {
+        private val WAKE_TOKEN = Any()
+        private val HEBREW_LETTER = Regex("[\\u0590-\\u05FF]")
+        private val LATIN_LETTER = Regex("[A-Za-z]")
+
+        /** Mostly Hebrew letters → Hebrew voice; otherwise English. */
+        fun isHebrew(text: String): Boolean = HEBREW_LETTER.findAll(text).count() >= LATIN_LETTER.findAll(text).count().coerceAtLeast(1)
+
+        /** 1-based index of the word that starts at or contains [offset]. */
+        fun wordIndexAt(text: String, offset: Int): Int {
+            var n = 0
+            for (m in WORD.findAll(text)) { if (m.range.first > offset) break; n++ }
+            return maxOf(1, n)
+        }
+        private val WORD = Regex("\\S+")
+    }
 }

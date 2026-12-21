@@ -4,4 +4,6 @@
     <string name="channel_name">ג\'רוויס פעיל</string>
     <string name="service_text">מקשיב למשקפיים ולמילת ההפעלה</string>
     <string name="stop">עצור</string>
+    <string name="advanced_tools">Advanced tools</string>
+    <string name="notification_access_label">JARVIS notification hub</string>
 </resources>
