@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-glasses"
+version = "0.1.0"
+description = "JARVIS Glasses V1 – desktop agent and shared core"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "aiohttp>=3.9",
+  "numpy>=1.26",
+  "pillow>=10",
+  "cryptography>=42",
+  "qrcode>=7.4",
+  "tzdata; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+# Windows desktop control helpers (screenshots across monitors).
+windows = ["mss>=9"]
+# Local speech on the PC (large downloads – install only after the hardware audit).
+voice = ["faster-whisper>=1.0", "sounddevice>=0.4", "openwakeword>=0.6"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+jarvis = "jarvis.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["jarvis*"]
+
+[tool.setuptools.package-data]
+jarvis = ["static/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+  "integration: needs real services or models (skipped by default)",
+  "windows: needs a real Windows desktop",
+]
