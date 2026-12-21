@@ -110,6 +110,40 @@ hands-free wake word on transcripts, glasses AI button as a trigger. With "audio
 `MediaPlayer` (voice-communication usage), as PR #32 does; the TTS service never drives the SCO route itself. PC (optional): faster-whisper and SAPI;
 benchmark models on Colab first (`colab/hebrew_stt_benchmark.ipynb`).
 
+## Command Center (Android, Sprint 1)
+* `ui/CommandCenterActivity` (launcher) hosts `assets/cc/index.html` at `https://appassets.androidplatform.net/assets/cc/`
+  through `WebViewAssetLoader`; `blockNetworkLoads`, no file/content access, CSP `default-src 'none'`, navigation
+  refused. The page never decides what is true: Kotlin pushes JSON snapshots with `JarvisCC.apply` (partial
+  updates allowed), `level`, `reveal`, `pause`, `layout`; the page posts `{type: core|send|label|action|tab|switch|row|rowAction|back|ready}`
+  through `JarvisBridge` (`addWebMessageListener` restricted to that origin; a JS interface only on old WebViews).
+* `core/Assistant.kt` turns events into phases. Request ids from `JarvisConnection.send` are tracked:
+  THINKING until the PC answers, EXECUTING for commands/captures/approved actions, SUCCESS only when the answer
+  to that id arrives, ERROR on PC errors or time-outs ("no confirmation"), NOTICE for approvals and notifications.
+* `JarvisCore.Observer` (many) complements the single `JarvisCore.Ui` (visible activity: dialogs, camera).
+  Background PC queries (`desktop.list_monitors`, `memory.list`) are answered silently into labels.
+* `ui/CcModel` builds labels and pages off the main thread from app state, SQLite, the Calendar Provider and PC data.
+* `MainActivity` is unchanged and reachable as "Advanced tools".
+
+## Notification Hub (Android, Sprint 2)
+`notify/JarvisNotificationService` → `RawNotifications.from` (plain data) → `NotificationParser` (pure) →
+`NotificationHub` (dedupe by stable message id, dismiss on removal, reconcile on reconnect, retention) →
+`store/NotificationStore` (SQLite `jarvis-local.db`, app-private, no backup). Reply actions live only in memory
+for notifications still showing. Replies go through the app's own RemoteInput after a confirmation dialog;
+`ReplyTracker` reports "shown by the app" only when the app re-posts the user's message. `SensitiveFilter`
+flags codes; nothing from notifications is sent to the PC or any AI in this version.
+
+## Personal assistant (Android, Sprint 3)
+`assist/ReminderParser` (pure; Hebrew/English) → `ReminderStore` (SQLite) → `ReminderAlarms` (exact alarms only if
+allowed, otherwise a 10-minute window) → `ReminderReceiver`; `RescheduleReceiver` re-arms after boot, update or
+clock change. `CalendarSource` reads `CalendarContract.Instances` (READ_CALENDAR). `Briefing` composes text from
+those plus waiting notifications (senders only) and link state. `store/Prefs` holds alert policy (quiet hours,
+priority contacts, proactive alerts) evaluated by `AlertPolicy`.
+
+## Persona (PC, Sprint 4)
+`utterance.reply_lang = "en-GB"` (optional) selects `CHAT_SYSTEM_EN_GB` in `agent.chat`; `is_serious` adds the
+no-humour rule. Intent handlers still answer in Hebrew. The phone speaks each reply with a Hebrew or UK English
+voice chosen by script (`SpeechIO.isHebrew`).
+
 ## Error model
 `JarvisError(code, message, message_he, action, retryable)` on the PC; the phone speaks `message_he`
 and logs `code` + `action`. Common codes: AI_PAID_BLOCKED, AI_EGRESS_BLOCKED, AI_NO_PROVIDER, AI_MODEL_MISSING,

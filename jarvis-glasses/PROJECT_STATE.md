@@ -1,6 +1,7 @@
 # Project state — JARVIS Glasses V1
 
-Updated 2026-12-21. Deadline 2026-12-26. Branch `codex/jarvis-windows-validation`.
+Updated 2026-12-21. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
+(Sprints 1–4 below; not merged yet).
 
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
@@ -57,5 +58,47 @@ The Windows extras installed and the original loopback simulation ran on Windows
 | Which family the user's "XK One Pro" is | **unknown until the glasses arrive** |
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
+## Sprint 1 — Command Center (`claude/happy-cannon-oelf0x`)
+| Capability | Implemented | Tested | Notes |
+|---|---|---|---|
+| Separate test APK (`com.jarvis.glasses.test`, "JARVIS Test") | yes | built + `aapt2`/`apksigner` checked | installs beside the known-working app |
+| Approved holographic UI in a network-blocked WebView, origin-restricted bridge | yes | headless Chromium render check (`cc-dev/render-check.js`): all states, injection, bridge, pause | **unverified on the phone** (WebGL on the Flip 5 GPU, frame rate, heat) |
+| States idle/listening/thinking/executing/speaking/success/error/notice from real events | yes | `AssistantTest` (10) | success only after the PC answers the executing request |
+| Live transcription (partial results), mic level, TTS-driven reveal | yes | compile + logic | depends on the phone's recogniser/TTS reporting them |
+| Labels and pages from real data only | yes | compile; page builders unexercised on device | unknown values say so |
+| Flip 5 layouts: main screen, Flex mode, cover screen; IME | yes | browser viewports + fold simulation | **unverified on device** |
+| Pause animations in background; low-power mode | yes | render check (paused canvas does not change) | |
+
+## Sprint 2 — Notification Hub
+| Capability | Implemented | Tested | Notes |
+|---|---|---|---|
+| NotificationListenerService + onboarding (incl. restricted settings) | yes | compile | **unverified on device** |
+| Per-app selection: WhatsApp (+Business), Gmail, Outlook, Google Calendar | yes | — | |
+| Parsing (MessagingStyle, inbox, big text), grouped/updated/dismissed without duplicates | yes | `NotificationHubTest` (12, synthetic data) | real app notification layouts unverified |
+| Local storage with retention (1–90 days) | yes | retention unit test | SQLite on device unverified |
+| Codes/sensitive items hidden, excluded from AI context | yes | detector + redactor tests | no notification text leaves the phone in this version |
+| Notice state on the Command Center; proactive announcements | yes | `AssistantTest` | |
+| RemoteInput replies with explicit confirmation, honest status | yes | compile | **unverified** (WhatsApp/Gmail behaviour) |
+
+## Sprint 3 — Personal assistant
+| Capability | Implemented | Tested | Notes |
+|---|---|---|---|
+| Calendar Provider (read-only, explicit permission) | yes | compile | unverified on device |
+| Persistent reminders/tasks, Hebrew/English parser, reboot re-arm | yes | `AssistFeaturesTest` (parser) | exact timing only with the exact-alarm permission |
+| Memory Vault page ↔ PC (`memory.list`, gated `memory.forget`) | yes | `test_persona_memory_vault.py` | needs the updated PC agent |
+| Daily briefing, upcoming appointments, important notifications | yes (local) | briefing test | |
+| Proactive alerts, quiet hours, priority contacts | yes | policy tests | |
+| Gmail OAuth (optional) | design only | — | `docs/GMAIL_OAUTH.md` |
+
+## Sprint 4 — Voice and personality
+| Capability | Implemented | Tested | Notes |
+|---|---|---|---|
+| Hebrew speech and typing understood | existing | existing | |
+| Replies in British English (`reply_lang`) with the JARVIS persona; no humour on sensitive topics | chat replies | persona tests | **fixed PC intent replies are still Hebrew** |
+| Never claim success without confirmation | yes (state machine + prompt) | `AssistantTest`, persona test | |
+| UK English TTS voice on the phone | yes (system voice) | helper tests | needs an installed en-GB voice |
+| Kokoro George voice | **no** | — | planned PC-side synthesis; see TASKS.md |
+
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 236 passed and simulation passed on this branch. Android CI passed JVM test task, debug assembly and signature verification at e32d130. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Sprint branch: Python 246 passed, Android 69 passed, lint 0 errors, render check passed.
+Validation branch: Python 236 passed and simulation passed. Android CI passed JVM test task, debug assembly and signature verification at e32d130. Original Android run: 40 passed, lint 0 errors.

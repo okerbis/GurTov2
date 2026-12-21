@@ -1,5 +1,20 @@
 # Test report
 
+## Sprints 1–4 on `claude/happy-cannon-oelf0x` · 2026-12-21 (Linux container)
+
+| Check | Result |
+|---|---|
+| Python `pytest -q tests/` | **246 passed** (236 before + 10 in `test_persona_memory_vault.py`) |
+| Android `:app:testDebugUnitTest` (incl. `PythonContractTest` against the real Python server) | **69 passed**, 0 failed (new: `AssistantTest` 10, `NotificationHubTest` 12, `AssistFeaturesTest` 7) |
+| Android `:app:lintDebug` | **0 errors**, 35 warnings (same accepted classes as below) |
+| `:app:assembleStaging` | `com.jarvis.glasses.test` 0.2.0-test, versionCode 2, label "JARVIS Test", launcher `ui.CommandCenterActivity`, signed with this container's debug key; SHA-256 `b83273b68b6bf64955c3057e28b92a6fdcb6f85cf13af235505f29890213af01` |
+| `cc-dev/render-check.js` (DEVELOPMENT/TEST data only; headless Chromium, SwiftShader WebGL) | **all passed**: 412×1006 and 360×374 viewports, every state, `<img onerror>`/`<script>` text in labels, replies, rows and actions rendered as text, bridge messages, Flex-mode layout, canvas frozen while paused, no script errors |
+
+Simulated only: notification parsing uses synthetic notifications; the Command Center ran in desktop Chromium,
+not Android WebView. Nothing here ran on the Z Flip 5, with real WhatsApp/Gmail/Outlook/Calendar notifications,
+the Calendar Provider, AlarmManager, or a real TTS engine. The debug APK built in this container is **not** the
+known-working CI artifact below; do not replace that one with it.
+
 ## Android build and pairing readiness · 2026-12-21
 
 GitHub Actions run 50876836830 at e32d130 passed :app:testDebugUnitTest,

@@ -64,3 +64,23 @@ adapter; the brief requires capability testing.*
 
 **D-016 — Android minSdk 29 / target 35, no Compose, few dependencies (OkHttp, ZXing embedded, AndroidX core/activity/exifinterface).** *Covers both
 phones (Z Flip 5, Note 20), keeps the build small and reproducible from the command line.*
+
+**D-017 — Command Center as a local WebView, state owned by Kotlin.** *The approved design is WebGL + canvas;
+re-implementing it natively would change it.* The page is served only from the APK (no network, CSP, origin-bound
+bridge) and renders app data with `textContent`; it cannot invent statuses because it has none of its own.
+
+**D-018 — Test builds use a separate applicationId.** *The known-working APK must stay installed.* `staging` =
+`com.jarvis.glasses.test`, "JARVIS Test"; it has its own pairing token and data.
+
+**D-019 — Notification content stays on the phone in this version.** *Notifications hold private messages and
+codes.* Stored locally with retention; codes hidden; not sent to the PC or any AI. `SensitiveFilter.forAi`
+(drop sensitive, redact numbers/links/emails) is the required gate if a future feature sends context, and such
+requests must be marked personal (local models only).
+
+**D-020 — Honest outcomes.** *The brief forbids claiming success without confirmation.* SUCCESS needs the PC's
+answer to that request; a notification reply is "shown by the app" only when the app re-posts it; inexact alarms
+are described as such; unknown label values say "unknown"/"checking".
+
+**D-021 — Reminders, briefing and the notification summary run on the phone.** *They work without the PC, cost
+nothing and keep calendar/notification data local.*
+

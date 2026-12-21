@@ -1,7 +1,63 @@
 # Handoff
 
-Last update: 2026-12-21 (sprint deadline 2026-12-26). Branch: `codex/jarvis-windows-validation`. No pull request.
+Last update: 2026-12-21 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
+`claude/happy-cannon-oelf0x` (Sprints 1–4, see below). No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
+
+## Sprint 1–4 · Command Center, Notification Hub, assistant · 2026-12-21 (Claude Code)
+
+Branch `claude/happy-cannon-oelf0x`, based on `codex/jarvis-windows-validation` at `7d95a32` (fast-forward).
+Commits: `551a805` staging build + Command Center assets · `6c6389b` Android Command Center, notification hub,
+assistant core · `08ab984` PC agent vault/persona · docs commit after it. Not merged into the codex branch.
+
+**Known-working app untouched.** The new build type `staging` produces `com.jarvis.glasses.test` ("JARVIS Test",
+0.2.0-test), which installs *beside* the CI debug APK (`com.jarvis.glasses`, digest in TEST_REPORT.md). The
+pairing protocol is unchanged (new fields are optional; old PCs ignore `reply_lang`). The staging APK built in
+this container is signed with this container's debug key; a later CI-built staging APK will have another key, so
+uninstall "JARVIS Test" before installing one from a different builder.
+
+### What exists now (all **unverified on the phone**; JVM tests + headless browser only)
+* **Command Center** (`ui/CommandCenterActivity`, `assets/cc/`): launcher screen. The approved design runs in a
+  WebView that cannot reach the network (asset loader only, `blockNetworkLoads`, CSP). Kotlin pushes snapshots
+  (`JarvisCC.apply`), the page posts actions through an origin-restricted bridge. States idle/listening/thinking/
+  executing/speaking/success/error/notice come from `core/Assistant.kt`, driven by real events only. Partial
+  transcripts and the mic level feed the listening state; TTS word ranges drive the reply reveal. Animations and
+  JS timers stop in `onPause`; low-power mode halves the work; Flex mode (half-folded) and the cover screen have
+  layouts. The old screen is now **Advanced tools** (`MainActivity`, unchanged): pairing, glasses, hardware check,
+  files.
+* **Labels/pages show real data or say "unknown"**: link state, glasses battery, next calendar event, camera
+  source, next reminder, PC memory vault count (`memory.list`), PC monitor count (`desktop.list_monitors`),
+  waiting notifications. Settings switches are real preferences (`store/Prefs.kt`).
+* **Notification Hub** (`notify/`): listener for WhatsApp, WhatsApp Business, Gmail, Outlook, Google Calendar
+  (per-app switches). Parser handles MessagingStyle, inbox lines and big text; skips group summaries and
+  ongoing notifications; stable ids de-duplicate updates/re-posts; removal marks items dismissed;
+  reconnect reconciles. SQLite (`jarvis-local.db`, no backup) with retention 1–90 days (default 7).
+  Codes/secret notifications are flagged, hidden on screen and never read aloud. **Notification content is not
+  sent to the PC or any AI in this version**; `SensitiveFilter.forAi` (tested) is the gate for when that is added.
+  Replies: RemoteInput only, write → explicit "Send this reply?" dialog → send; status says "shown by the app" only
+  if the app re-posts the user's own message, otherwise "handed over, not confirmed".
+* **Assistant** (`assist/`): reminders/tasks from speech or text in Hebrew/English ("תזכיר לי בעוד 10 דקות…",
+  "remind me at 6pm to…"), handled on the phone; alarms exact only if the user allows exact alarms, else up to
+  10 min late (the UI says so); re-armed after reboot/update/time change. Read-only Calendar Provider. Daily
+  briefing composed locally (never quotes notification text) on request ("briefing", "תדריך") or as a morning
+  notification. Proactive alerts, quiet hours (default 23:00–07:00), priority contacts that break through.
+* **Voice/persona**: the phone asks the PC for British English (`reply_lang: en-GB`, switch "Always answer in
+  English"). PC chat uses the JARVIS persona (sir / Mr. Kerbis, witty, never claims an unconfirmed action, no
+  humour on medical/sensitive/urgent topics). The phone picks a Hebrew or UK English TTS voice per reply.
+  **Fixed PC intent replies are still Hebrew**, and **Kokoro George is not integrated yet** (TASKS.md).
+
+### First run on the Z Flip 5 (user)
+1. Install `JARVIS-Test-0.2.0-test-staging.apk` (keep the known-working app installed). Open "JARVIS Test".
+2. Pair: Settings → Advanced tools → scan the PC QR (same as before). Send a typed "status".
+3. Notifications: tap the Notifications label → Grant access. If the switch is greyed out: App info → ⋮ →
+   Allow restricted settings, then grant again. Choose apps in Settings → Notification apps.
+4. Calendar label → Allow access. Settings → Exact reminder times → allow (optional).
+5. Settings → English voice: install an English (UK) voice if it says "Not installed".
+6. Report what each label shows, a reply test on a WhatsApp message to yourself, and any crash text.
+
+### Next actions (agent)
+See TASKS.md "Agent backlog". Top: triage the first phone run; English intent replies on the PC; Kokoro George
+(PC synthesis → phone playback); notification context for AI behind `SensitiveFilter.forAi` + local-only routing.
 
 ## Latest field result · 2026-12-21
 
