@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,7 @@ name = "jarvis-glasses"
 version = "0.1.0"
 description = "JARVIS Glasses V1 – desktop agent and shared core"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 dependencies = [
   "aiohttp>=3.9",
   "numpy>=1.26",

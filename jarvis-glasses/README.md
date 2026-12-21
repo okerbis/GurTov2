@@ -11,7 +11,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 234 tests pass; end-to-end simulation passes; Windows read-only checks and test-window placement passed |
+| PC agent (Python) | implemented; 236 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and original simulation passed |
 | Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
@@ -82,7 +82,7 @@ are connected).
 ### Try everything without hardware
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                 # 234 tests
+python -m pytest -q                 # 236 tests
 python -m jarvis simulate           # full stack: mock glasses + simulated phone + server
 cd android && ./gradlew :app:testDebugUnitTest
 ```

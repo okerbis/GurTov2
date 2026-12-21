@@ -1,5 +1,18 @@
 # Test report
 
+## Windows installation and loopback · 2026-12-21
+
+Windows installed the editable package with desktop extras at 9a39b88 and
+completed nine replies over loopback. Desktop actions, phone, camera, AI and
+confirmation responses were simulated. The old test accepted mismatched colors.
+
+The new mock sequence identifies and saves the same navy shirt, matches beige
+pants and compares a separate navy/purple split image. Checks include response
+data, saved fact identity and two distinct confirmations. Linux passed 236 tests
+(one AnyIO warning), including a regression that rejects the old rotating scenes.
+Simulation, golden check and offline wheel build passed. Package metadata now uses
+the SPDX string for the existing license. Windows rerun of the revised demo pending.
+
 ## Windows retest and placement probe · 2026-12-21
 
 U-1 and U-10 passed on the PC after a clean checkout and local Pillow setup.

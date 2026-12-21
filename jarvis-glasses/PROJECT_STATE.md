@@ -9,7 +9,7 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 
 The Windows launcher and PowerShell audit ran on the PC. Git was detected. The first desktop
 run stopped at package import before any Win32 probes. A clean checkout passed imports and all seven read-only probes.
-No device capability has been promoted. Hardware inventory is kept out of the public repository.
+The Windows extras installed and the original loopback simulation ran on Windows. The corrected color scenario passed on Linux only. No glasses capability has been promoted. Hardware inventory is kept out of the public repository.
 
 | Item | State |
 |---|---|
@@ -58,4 +58,4 @@ No device capability has been promoted. Hardware inventory is kept out of the pu
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 234 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Python 236 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.

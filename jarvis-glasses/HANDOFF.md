@@ -14,10 +14,14 @@ reported by Windows. Casting and input injection remain untested.
 U-12 passed on Windows. The test window was visible and its measured center
 moved from primary to secondary and back. Other applications remain untested.
 
-Next: install the Windows extras in the project venv and run
-`python -X utf8 -m jarvis simulate` on Windows. This uses loopback and simulated
-devices. No Ollama setup needed. Complete phone pairing separately.
-The audit now skips Ollama setup when no local model is selected.
+U-2 passed installation and the original local simulation on Windows (9a39b88).
+The old demo checked reply types only. Three rotating mock scenes supplied four
+captures and confused the garment sequence. The corrected four captures and
+outcome checks passed on Linux. Windows rerun pending. See TEST_REPORT.md.
+
+Next: confirm the Android debug APK is available or build with the wrapper
+(JDK 17+, SDK 35 and build-tools 35). Pair only when ready. Keep QR and codes private.
+No Ollama setup required.
 
 ## Earlier import failure · 2026-12-21
 
@@ -115,7 +119,7 @@ See TEST_REPORT.md.
 
 | Suite | Result |
 |---|---|
-| Python | 234 passed on the validation branch |
+| Python | 236 passed on the validation branch |
 | Android JVM | 40 passed, including 2 Kotlin↔Python contract tests against the real PC server |
 | Simulation | passed |
 | Lint | 0 errors |
@@ -134,7 +138,7 @@ See TEST_REPORT.md.
 * A spoken "yes"/"no" resolves a confirmation only when exactly one is pending. With several pending, the on-screen
   buttons are needed.
 * Only the LensMoo family is implemented. TuneBuds/AB Mate and HeyCyan are identified but not driven.
-* LensMoo needs the owner ID, and its source is undocumented (HARDWARE_VALIDATION.md `Owner ID).
+* LensMoo needs the owner ID, and its source is undocumented (HARDWARE_VALIDATION.md section Owner ID).
 * PC→phone transfer is not implemented beyond screenshot previews. Phone→PC files are capped at 8 MB.
 * WebSocket messages are capped at 12 MiB on the phone (OkHttp closes at 16 MiB of queued data).
 * Wireless display: Miracast capability detection only. Casting itself stays manual (Win+K).
@@ -142,7 +146,7 @@ See TEST_REPORT.md.
 * Debug-signed APK only; no release signing yet.
 
 ## Blockers (need the user)
-* Run the loopback simulation on Windows.
+* Retest the revised scenario on Windows.
 * U-3: install the APK on the Z Flip 5.
 * U-4/U-5: the glasses' Bluetooth name, companion app and, for LensMoo, the owner ID.
 * U-6/U-7: the privacy decision on cloud images, and the colour-vision type.
@@ -153,8 +157,8 @@ The full list with reasons is in TASKS.md.
 1. On the PC:
    * Install Python 3.11+, then run `pip install -e ".[windows]"` in `jarvis-glasses/`.
    * Only if a local model is selected, install Ollama and run `ollama pull <model from the audit>`.
-   * Run `python -m jarvis serve`.
-2. Run `python -m jarvis pair`. It prints a QR code with a single-use pairing code, valid for 5 minutes.
+   * Run `python -X utf8 -m jarvis serve --pair`.
+2. Use the server QR code with a single-use pairing code, valid for 5 minutes.
 3. On the phone:
    * Install `app-debug.apk` (allow installs from this source).
    * Open JARVIS, tap "סריקת קוד צימוד" and scan the QR code.
@@ -163,10 +167,10 @@ The full list with reasons is in TASKS.md.
    * Type "מה המצב" (status) and "פתח כרום". The second asks for confirmation on the phone.
    * Tap "מה הצבע?" and photograph a shirt.
    * Tap "צילום מסך".
-5. If anything fails, the app's log line and the PC console show an error code (ARCHITECTURE.md `Error model).
+5. If anything fails, the app's log line and the PC console show an error code (ARCHITECTURE.md section Error model).
 
 ## Next recommended actions (agents)
-1. Triage the Windows simulation and first phone run. Then promote the verified rows in PROJECT_STATE.md.
+1. Triage the first phone run. Then promote the verified rows in PROJECT_STATE.md.
 2. When the glasses arrive, follow HARDWARE_VALIDATION.md.
    * LensMoo family: fix the port against the report.
    * TuneBuds/AB Mate family: port that path from CyanBridge `main`.
