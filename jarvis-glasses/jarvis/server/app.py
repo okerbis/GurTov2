@@ -99,7 +99,17 @@ class JarvisServer:
         app.router.add_get("/ws", self.ws_handler)
         app.router.add_post("/v1/chat/completions", self.openai_chat)
         app.router.add_get("/v1/models", self.openai_models)
+        app.on_shutdown.append(self._close_all)
         return app
+
+    async def _close_all(self, app: web.Application) -> None:
+        """Close client sockets on shutdown so clients reconnect promptly (code 1012 = service restart)."""
+        for conn in list(self.connections.values()):
+            if conn.ws is not None and not conn.ws.closed:
+                await conn.ws.close(code=1012, message=b"server restart")
+        for screen in list(self.viewers.values()):
+            for ws in list(screen):
+                await ws.close()
 
     def make_viewer_app(self) -> web.Application:
         app = web.Application()
