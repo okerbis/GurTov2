@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -31,6 +32,41 @@ CHAT_SYSTEM_HE = (
     "אתה ג'רוויס, עוזר אישי קולי בעברית שמדבר דרך משקפיים חכמים. ענה בקצרה (עד שני משפטים), "
     "בעברית טבעית, בלי רשימות ובלי סימני Markdown. אם אינך יודע – אמור זאת."
 )
+
+# Sprint 4 persona, used when the phone asks for English replies ("reply_lang": "en-GB", the app default).
+CHAT_SYSTEM_EN_GB = (
+    "You are JARVIS, a personal assistant who speaks through the user's phone and smart glasses. "
+    "Always reply in British English (British spelling and idiom), whatever language the user writes or speaks; "
+    "the user often speaks Hebrew. Address the user as \"sir\" or \"Mr. Kerbis\". "
+    "Personality: intelligent, witty, playful and slightly cheeky; confident, but never dishonest. "
+    "Keep replies short: two or three sentences, no lists and no Markdown, because they are read aloud. "
+    "You cannot carry out actions from this conversation. Never say that something was done, sent, saved or "
+    "changed unless the system has confirmed it; offer to do it instead. If you do not know, say so plainly."
+)
+CHAT_SERIOUS_EN_GB = (
+    " The user's message concerns health, safety, grief or another sensitive or urgent matter: no humour, "
+    "teasing or flippancy at all. Be calm, clear and kind. If someone may be in danger, tell them to contact "
+    "emergency services now (in Israel: 101 for an ambulance, 100 for the police)."
+)
+_SERIOUS = re.compile(
+    r"\b(hospital|doctor|ambulance|emergency|urgent|pain|bleed\w*|chest|heart attack|stroke|seizure|allerg\w*|"
+    r"overdose|poison\w*|injur\w*|accident|unconscious|suicid\w*|self[- ]harm|died|dead|death|funeral|cancer|"
+    r"diagnos\w*|panic attack|abuse\w*|police)\b|"
+    r"בית חולים|רופא|אמבולנס|מד\"א|חירום|דחוף|כאב|כואב|דימום|מדמם|התקף|שבץ|אלרגי|הרעלה|פציע|פצוע|תאונה|"
+    r"מחוסר הכרה|התאבד|לפגוע בעצמי|נפטר|מת |מוות|הלוויה|שבעה|סרטן|אבחנה|משטרה|שריפה",
+    re.IGNORECASE)
+
+
+def is_serious(text: str) -> bool:
+    """Medical, safety, grief or urgent topics: the persona drops its humour for these."""
+    return bool(_SERIOUS.search(text or ""))
+
+
+def chat_system(text: str, reply_lang: str) -> str:
+    if reply_lang.lower().startswith("en"):
+        return CHAT_SYSTEM_EN_GB + (CHAT_SERIOUS_EN_GB if is_serious(text) else "")
+    return CHAT_SYSTEM_HE
+
 
 NEEDS_PHOTO = {"color.identify", "vision.describe", "color.compare", "color.match", "outfit.save",
                "glasses.capture"}
@@ -83,7 +119,7 @@ class Agent:
         kind = msg.get("type")
         try:
             if kind == "utterance":
-                return await self.utterance(s, str(msg.get("text", "")))
+                return await self.utterance(s, str(msg.get("text", "")), str(msg.get("reply_lang") or ""))
             if kind == "image":
                 data = base64.b64decode(msg.get("jpeg_b64", ""), validate=True)
                 return await self.image(s, data, msg.get("purpose", "identify"), msg.get("question"),
@@ -104,14 +140,14 @@ class Agent:
                               action="Update the app.")
             return {"type": "error", "error": err.to_dict(), "speech": err.message_he}
 
-    async def utterance(self, s: Session, text: str) -> dict[str, Any]:
+    async def utterance(self, s: Session, text: str, reply_lang: str = "") -> dict[str, Any]:
         intent = parse(text, self.monitor_aliases)
         log.info("intent %s", intent.name)
         if intent.name in NEEDS_PHOTO:
             return {"type": "capture_request", "purpose": intent.name, "question": text if intent.name ==
                     "vision.describe" else None, "label": intent.slots.get("label"),
                     "speech": "מצלם."}
-        return await self.run_intent(s, intent)
+        return await self.run_intent(s, intent, reply_lang)
 
     async def glasses_event(self, s: Session, msg: dict[str, Any]) -> dict[str, Any] | None:
         # The physical AI button means "listen now"; the phone opens the microphone itself.
@@ -119,7 +155,7 @@ class Agent:
             return {"type": "capture_request", "purpose": "glasses.capture", "speech": ""}
         return None
 
-    async def run_intent(self, s: Session, intent: Intent) -> dict[str, Any]:
+    async def run_intent(self, s: Session, intent: Intent, reply_lang: str = "") -> dict[str, Any]:
         n, slots = intent.name, intent.slots
         if n == "confirm.yes" or n == "confirm.no":
             ok = self.gate.resolve_latest(n == "confirm.yes", s.device_id)
@@ -162,13 +198,14 @@ class Agent:
             return reply(res["speech_he"], res)
         if n == "system.status":
             return reply(self.status_speech(s), self.status(s))
-        return await self.chat(s, intent.text)
+        return await self.chat(s, intent.text, reply_lang)
 
-    async def chat(self, s: Session, text: str) -> dict[str, Any]:
+    async def chat(self, s: Session, text: str, reply_lang: str = "") -> dict[str, Any]:
         if self.router is None:
-            return reply("אין מודל שפה מוגדר במחשב.")
+            return reply("I have no language model configured on the PC, sir." if reply_lang.startswith("en")
+                         else "אין מודל שפה מוגדר במחשב.")
         s.history.append(ChatMessage("user", text))
-        req = ChatRequest(task="chat", system=CHAT_SYSTEM_HE, messages=list(s.history), max_tokens=300)
+        req = ChatRequest(task="chat", system=chat_system(text, reply_lang), messages=list(s.history), max_tokens=300)
         res = await self.router.generate(req)
         s.history.append(ChatMessage("assistant", res.text))
         return reply(res.text, {"provider": res.provider, "model": res.model})
@@ -289,6 +326,19 @@ class Agent:
             return reply(res["speech_he"], res)
         if name == "transfer.receive":
             return await self.receive_file(s, args)
+        if name == "memory.list":  # read-only listing for the phone's Memory Vault page; never spoken
+            limit = max(1, min(int(args.get("limit") or 50), 200))
+            items = [{"id": i.id, "kind": i.kind, "text": i.text, "created": i.created_at}
+                     for i in self.memory.recent(limit=limit)]
+            return reply("", {"items": items, "total": sum(self.memory.stats().values())}, silent=True)
+        if name == "memory.forget":  # by id, from the Memory Vault page; always confirmed (DESTRUCTIVE)
+            item = self.memory.get(int(args.get("id", 0)))
+            if item is None:
+                raise JarvisError(code="MEMORY_NOT_FOUND", message="No such memory item",
+                                  message_he="הפריט לא נמצא בזיכרון.", action="Refresh the Memory page.")
+            await self._guard(s, "memory.forget", f"למחוק מהזיכרון: \"{item.text[:60]}\"?", {"id": item.id})
+            self.memory.forget(item.id)
+            return reply("מחקתי.", {"id": item.id})
         if name == "memory.purge":
             await self._guard(s, "memory.purge", "למחוק לצמיתות את כל מה שסומן למחיקה בזיכרון?")
             return reply(f"נמחקו לצמיתות {self.memory.purge()} פריטים.")
