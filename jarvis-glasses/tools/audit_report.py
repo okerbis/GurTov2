@@ -75,7 +75,7 @@ def recommend(audit: dict) -> Recommendation:
         rec.notes.append("gemma3:4b may fit but will compete with the desktop for memory; try it and watch latency.")
     else:
         rec = Recommendation("minimal", "none", "none (local colour analysis only)", "phone recogniser")
-        rec.notes.append("Too little RAM for a useful local model: colour, memory and desktop control still work locally.")
+        rec.notes.append("No model recommended by the conservative memory threshold: colour, memory and desktop control still work locally.")
 
     rec.notes.append(f"Detected: RAM {ram:g} GB; GPU {gpu or 'none'}" + (f" ({vram:g} GB VRAM)" if vram else ""))
     if dedicated and not nvidia:
@@ -87,13 +87,13 @@ def recommend(audit: dict) -> Recommendation:
         rec.actions.append("Install Python 3.11+ (python.org or `winget install Python.Python.3.12`), tick 'Add to PATH'.")
     if not tools.get("git"):
         rec.actions.append("Install Git (`winget install Git.Git`).")
-    if not tools.get("ollama"):
+    if rec.chat_model != "none" and not tools.get("ollama"):
         rec.actions.append("Install Ollama (free, local): `winget install Ollama.Ollama`.")
     models = {m.get("name", "") for m in audit.get("ollama_models") or []}
     for model in {rec.chat_model, rec.vision_model}:
         if ":" in model and model not in models and model.split(":")[0] + ":latest" not in models:
             rec.actions.append(f"Download the local model: `ollama pull {model}`.")
-    if tools.get("ollama") and not audit.get("ollama_running"):
+    if rec.chat_model != "none" and tools.get("ollama") and not audit.get("ollama_running"):
         rec.warnings.append("Ollama is installed but not running (start the Ollama app).")
     for m in models:
         if m.endswith("-cloud") or ":cloud" in m:

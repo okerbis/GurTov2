@@ -6,12 +6,18 @@ U-1 and U-10 passed on the PC after a clean checkout and local Pillow setup.
 The import failure cleared. Seven read-only probes passed across monitor and window
 enumeration, per-display screenshots (dimensions only), Start menu discovery, Chrome
 resolution, fixture search and browser detection. Wireless display support was
-reported by Windows. Casting, input automation and placement remain untested.
+reported by Windows. Casting and input injection remain untested.
 
 Linux suite passed 233 tests with one AnyIO deprecation warning. Simulation and golden
 checks passed. Five tests cover routing with primary last and negative coordinates,
 a no-op move, a changed handle, a single display and isolation from screenshot probes.
-The new Tk/Win32 round trip awaits U-12 on the actual desktop.
+U-12 subsequently passed on Windows. The user saw the test window and the
+probe confirmed its center on primary, secondary and primary in order. No other
+application window was moved. This did not test casting or voice control.
+
+After the audit recommendation fix, 234 Linux tests passed with the same warning.
+The added regression covers absent and stopped Ollama when no model is recommended.
+Simulation and golden checks passed.
 
 ## Earlier follow-up · 2026-12-21
 

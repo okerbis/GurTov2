@@ -9,12 +9,15 @@ U-1 and U-10 passed on the PC after a clean checkout and local Pillow setup.
 The import failure cleared. Seven read-only probes passed across monitor and window
 enumeration, per-display screenshots (dimensions only), Start menu discovery, Chrome
 resolution, fixture search and browser detection. Wireless display support was
-reported by Windows. Casting, input automation and placement remain untested.
+reported by Windows. Casting and input injection remain untested.
 
-Next (U-12): update this branch and run `CHECK_WINDOWS.cmd --move-only` with
-the desktop extended. Watch the numbered Tk window visit each display and return
-to primary. Compare the observed route with the interactive_move result. Esc aborts.
-No captures, dependency installs or private logs needed. Phone and glasses still pending.
+U-12 passed on Windows. The test window was visible and its measured center
+moved from primary to secondary and back. Other applications remain untested.
+
+Next: install the Windows extras in the project venv and run
+`python -X utf8 -m jarvis simulate` on Windows. This uses loopback and simulated
+devices. No Ollama setup needed. Complete phone pairing separately.
+The audit now skips Ollama setup when no local model is selected.
 
 ## Earlier import failure · 2026-12-21
 
@@ -67,7 +70,7 @@ not rebuilt. See TEST_REPORT.md. Next agent should triage U-1 and U-10 from actu
 * **Phase 1 audit (U-1) completed on the PC.** Real model performance remains unmeasured.
 * **Phase 4 (hardware) is researched and has a validation suite**, but nothing has run on real glasses yet. They have
   not arrived, and the family of the "XK One Pro" unit is unknown.
-* **Not run on the real OS or devices:** Windows placement and input automation, the Android app on the Z Flip 5, and live
+* **Not run on the real OS or devices:** third-party window placement and input injection, the Android app on the Z Flip 5, and live
   Ollama/Gemini.
 
 ## Original development commits (before Windows validation)
@@ -112,14 +115,14 @@ See TEST_REPORT.md.
 
 | Suite | Result |
 |---|---|
-| Python | 233 passed on the validation branch |
+| Python | 234 passed on the validation branch |
 | Android JVM | 40 passed, including 2 Kotlin↔Python contract tests against the real PC server |
 | Simulation | passed |
 | Lint | 0 errors |
 
 ## Known bugs and limitations
 * **Never run on the real OS or devices:**
-  * Win32 code: SendInput, window placement, Edge kiosk.
+  * Win32 code: SendInput, third-party window placement, Edge kiosk.
   * Android runtime behaviour: Hebrew recogniser and TTS availability, foreground service, Keystore, camera, QR scan.
   * LensMoo SPP and SCO audio.
 * Continuous hands-free listening uses Android's recogniser in a loop. Expect start beeps on some devices and extra
@@ -131,7 +134,7 @@ See TEST_REPORT.md.
 * A spoken "yes"/"no" resolves a confirmation only when exactly one is pending. With several pending, the on-screen
   buttons are needed.
 * Only the LensMoo family is implemented. TuneBuds/AB Mate and HeyCyan are identified but not driven.
-* LensMoo needs the owner ID, and its source is undocumented (HARDWARE_VALIDATION.md §Owner ID).
+* LensMoo needs the owner ID, and its source is undocumented (HARDWARE_VALIDATION.md `Owner ID).
 * PC→phone transfer is not implemented beyond screenshot previews. Phone→PC files are capped at 8 MB.
 * WebSocket messages are capped at 12 MiB on the phone (OkHttp closes at 16 MiB of queued data).
 * Wireless display: Miracast capability detection only. Casting itself stays manual (Win+K).
@@ -139,7 +142,7 @@ See TEST_REPORT.md.
 * Debug-signed APK only; no release signing yet.
 
 ## Blockers (need the user)
-* U-12: observe test-window placement on the extended desktop.
+* Run the loopback simulation on Windows.
 * U-3: install the APK on the Z Flip 5.
 * U-4/U-5: the glasses' Bluetooth name, companion app and, for LensMoo, the owner ID.
 * U-6/U-7: the privacy decision on cloud images, and the colour-vision type.
@@ -149,7 +152,7 @@ The full list with reasons is in TASKS.md.
 ## First-run checklist (phone + PC)
 1. On the PC:
    * Install Python 3.11+, then run `pip install -e ".[windows]"` in `jarvis-glasses/`.
-   * Install Ollama, then `ollama pull <model from the audit>`.
+   * Only if a local model is selected, install Ollama and run `ollama pull <model from the audit>`.
    * Run `python -m jarvis serve`.
 2. Run `python -m jarvis pair`. It prints a QR code with a single-use pairing code, valid for 5 minutes.
 3. On the phone:
@@ -160,10 +163,10 @@ The full list with reasons is in TASKS.md.
    * Type "מה המצב" (status) and "פתח כרום". The second asks for confirmation on the phone.
    * Tap "מה הצבע?" and photograph a shirt.
    * Tap "צילום מסך".
-5. If anything fails, the app's log line and the PC console show an error code (ARCHITECTURE.md §Error model).
+5. If anything fails, the app's log line and the PC console show an error code (ARCHITECTURE.md `Error model).
 
 ## Next recommended actions (agents)
-1. Fix what the placement test (U-12) and the first phone run report. Then promote the verified rows in PROJECT_STATE.md.
+1. Triage the Windows simulation and first phone run. Then promote the verified rows in PROJECT_STATE.md.
 2. When the glasses arrive, follow HARDWARE_VALIDATION.md.
    * LensMoo family: fix the port against the report.
    * TuneBuds/AB Mate family: port that path from CyanBridge `main`.

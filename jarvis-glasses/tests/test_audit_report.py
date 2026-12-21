@@ -57,3 +57,10 @@ def test_cli_renders(tmp_path, capsys):
     assert audit_report.main([str(p)]) == 0
     out = capsys.readouterr().out
     assert "Windows 11 Pro" in out and "Tier: cpu-16gb" in out
+
+
+def test_no_ollama_setup_when_no_model_selected():
+    for tools in ({}, {"ollama": {"version": "local"}}):
+        rec = audit_report.recommend(base(ram_gb=7.9, tools=tools, ollama_running=False))
+        assert rec.chat_model == "none"
+        assert not any("ollama" in line.lower() for line in rec.actions + rec.warnings)

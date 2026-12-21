@@ -40,7 +40,7 @@ No device capability has been promoted. Hardware inventory is kept out of the pu
 | File search/open | yes | yes (real filesystem) | Windows fixture search passed. Shell open unverified. |
 | Screenshot + analysis | yes | fake platform | Per-display capture passed on Windows. Only dimensions checked. Analysis unverified. |
 | Mouse/keyboard automation | yes | fake platform | SendInput **unverified** |
-| Window management, multi-monitor placement | yes | simulated round trip | Enumeration passed on Windows. Placement pending U-12. |
+| Window management, multi-monitor placement | yes | simulated round trip | Enumeration passed on Windows. U-12 passed for the test window on Windows. Other applications untested. |
 | Media keys | yes | fake platform | **unverified** |
 | Phone→PC file transfer (gated) | yes | server tests | PC→phone: screenshot previews only |
 | Browser presentation / glasses image on a chosen screen | yes (kiosk viewer) | viewer + routing tests | Edge kiosk placement **unverified** |
@@ -58,4 +58,4 @@ No device capability has been promoted. Hardware inventory is kept out of the pu
 | LensMoo owner ID source | **unknown** (upstream requires it; obtaining it is not documented) |
 
 ## Phase 5 — Tests
-See TEST_REPORT.md. Python 233 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
+See TEST_REPORT.md. Python 234 passed and simulation passed on this branch. Original Android run: 40 passed, lint 0 errors.
