@@ -1,11 +1,23 @@
 # Test report
 
+## Android build and pairing readiness · 2026-12-21
+
+GitHub Actions run 50876836830 at e32d130 passed :app:testDebugUnitTest,
+:app:assembleDebug and apksigner verify. This run did not set JARVIS_PYTHON.
+The downloaded ZIP matched the GitHub artifact digest. The extracted debug APK
+passed ZIP integrity checks and has SHA-256
+`4c4d9a40010dbd93763282c5bd5fe8c8bcac17384aa74d9430d9a70736645847`.
+
+A temporary Linux loopback test loaded the QR page, paired over TLS with a
+pinned certificate and confirmed HTTP 403 on code reuse. No handset or LAN
+connection tested yet.
+
 ## Windows retest at 4d0a105 · 2026-12-21
 
 Corrected simulation passed on the PC, including matching the saved navy shirt
 with beige and distinguishing navy from purple. Phone, real AI, voice and glasses
 remain untested. The Android workflow passed YAML parsing and shell syntax checks.
-First CI attempt stopped before Gradle because sdkmanager was outside PATH. Retrying with the preinstalled SDK. No APK was present in the checked Windows build location.
+First CI attempt stopped before Gradle because sdkmanager was outside PATH. Retry using the preinstalled SDK passed. No APK was present in the checked Windows build location.
 
 ## Windows installation and loopback · 2026-12-21
 
@@ -18,7 +30,7 @@ pants and compares a separate navy/purple split image. Checks include response
 data, saved fact identity and two distinct confirmations. Linux passed 236 tests
 (one AnyIO warning), including a regression that rejects the old rotating scenes.
 Simulation, golden check and offline wheel build passed. Package metadata now uses
-the SPDX string for the existing license. Windows rerun of the revised demo pending.
+the SPDX string for the existing license. The subsequent Windows rerun passed (see above).
 
 ## Windows retest and placement probe · 2026-12-21
 

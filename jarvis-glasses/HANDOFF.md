@@ -20,9 +20,11 @@ captures and confused the garment sequence. The corrected four captures and
 outcome checks passed on Linux and Windows (4d0a105). See TEST_REPORT.md.
 
 No Android build tools or APK detected at the checked Windows locations.
-CI uses the runner SDK directly after a missing sdkmanager command.
-Next: check the JARVIS Android debug workflow for a tested APK or build with the wrapper
-(JDK 17+, SDK 35 and build-tools 35). Pair only when ready. Keep QR and codes private.
+Android CI run [50876836830](https://github.com/okerbis/GurTov2/actions/runs/50876836830)
+at e32d130 passed JVM test task, debug assembly and APK signature verification.
+The debug APK was extracted and checked. See TEST_REPORT.md for its digest.
+Next: install on phone, start the Windows server, scan the QR from the PC
+loopback page and send a typed status request. Keep QR and codes private.
 No Ollama setup required.
 
 ## Earlier import failure · 2026-12-21
