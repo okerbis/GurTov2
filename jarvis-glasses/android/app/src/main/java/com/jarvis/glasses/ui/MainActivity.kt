@@ -368,7 +368,7 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         if (owner.isNullOrBlank()) { toast("הזן קודם מזהה בעלים (Owner ID) בהגדרות"); settings(); return }
         JarvisCore.store.lastGlassesAddress = address
         val adapter = getSystemService(BluetoothManager::class.java).adapter
-        JarvisCore.connectGlasses { LensMooGlasses(adapter.getRemoteDevice(address), owner) }
+        JarvisCore.connectGlasses { LensMooGlasses.bluetooth(adapter.getRemoteDevice(address), owner) }
         JarvisService.start(this)
     }
 

@@ -3,8 +3,10 @@ package com.jarvis.glasses
 import com.jarvis.glasses.glasses.ByteTransport
 import com.jarvis.glasses.glasses.Evidence
 import com.jarvis.glasses.glasses.Family
+import com.jarvis.glasses.glasses.GlassesEvent
 import com.jarvis.glasses.glasses.GlassesException
 import com.jarvis.glasses.glasses.GlassesProfiles
+import com.jarvis.glasses.glasses.LensMooGlasses
 import com.jarvis.glasses.glasses.LensMooProtocol
 import com.jarvis.glasses.glasses.LensMooProtocolException
 import com.jarvis.glasses.glasses.LensMooSession
@@ -216,5 +218,43 @@ class GlassesTest {
         assertTrue(lost.await(5, TimeUnit.SECONDS))
         assertFalse(s.isOpen)
         try { s.battery(); fail() } catch (e: GlassesException) { /* expected */ }
+    }
+    @Test fun adapterOpensFreshAuthenticatedSessionPerCapture() {
+        val devices = mutableListOf<SimDevice>()
+        val g = LensMooGlasses("XKOENPRO-SIM", "owner-123") { Pipe().also { devices += SimDevice(it) } }
+        val events = mutableListOf<GlassesEvent>()
+        g.onEvent = { synchronized(events) { events += it } }
+        g.connect()
+        assertTrue(g.connected); assertEquals("XKOENPRO-SIM", g.info?.model)
+        assertArrayEquals(devices[0].photo, g.capturePhoto())
+        assertArrayEquals(devices[1].photo, g.capturePhoto())
+        assertEquals(3, devices.size)  // connect + one fresh session per capture (PR #32 workaround)
+        for (d in devices) assertEquals("0001", d.seen.first())
+        assertTrue(devices[0].seen.none { it == "57B0" })
+        assertTrue(devices[2].seen.contains("57B0"))
+        Thread.sleep(200)
+        assertTrue("closing the old session must not look like a link loss",
+            synchronized(events) { events.none { it is GlassesEvent.Disconnected } })
+        g.disconnect()
+        assertFalse(g.connected)
+    }
+
+    @Test fun adapterReportsFailedReopenAndStaysDisconnected() {
+        var n = 0
+        val g = LensMooGlasses("XKOENPRO-SIM", "owner-123") {
+            if (n++ == 0) Pipe().also { SimDevice(it) } else throw GlassesException("BT down")
+        }
+        val events = mutableListOf<GlassesEvent>()
+        g.onEvent = { synchronized(events) { events += it } }
+        g.connect()
+        try { g.capturePhoto(); fail() } catch (e: GlassesException) { assertEquals("BT down", e.messageHe) }
+        assertFalse(g.connected)
+        assertTrue(synchronized(events) { events.any { it is GlassesEvent.Disconnected } })
+        try { g.capturePhoto(); fail() } catch (e: GlassesException) { /* not connected */ }
+    }
+
+    @Test fun adapterRequiresOwnerId() {
+        val g = LensMooGlasses("x", "") { error("must not open") }
+        try { g.connect(); fail() } catch (e: GlassesException) { assertTrue(e.messageHe.contains("Owner ID")) }
     }
 }

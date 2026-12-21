@@ -9,46 +9,58 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** LensMoo / XKOENPRO glasses over Classic Bluetooth SPP (PR #32 transport). UNVERIFIED on the user's unit. */
+/**
+ * LensMoo / XKOENPRO glasses over Classic Bluetooth SPP (PR #32 transport). UNVERIFIED on the user's unit.
+ * [open] returns a fresh byte transport (an RFCOMM socket in the app, a simulator in tests).
+ */
 class LensMooGlasses(
-    private val device: BluetoothDevice,
+    override val displayName: String,
     private val ownerId: String,
+    private val open: () -> ByteTransport,
 ) : GlassesAdapter {
     override val family = Family.LENSMOO
-    override val displayName: String @SuppressLint("MissingPermission") get() = runCatching { device.name }.getOrNull() ?: device.address
     override var onEvent: (GlassesEvent) -> Unit = {}
-    private var session: LensMooSession? = null
-    var info: LensMooSession.Info? = null
+    @Volatile private var session: LensMooSession? = null
+    @Volatile var info: LensMooSession.Info? = null
         private set
 
     override val connected: Boolean get() = session?.isOpen == true
 
-    @SuppressLint("MissingPermission")
-    override fun connect() {
+    /**
+     * PR #32 opens a fresh authenticated SPP session before each capture, as a conservative workaround
+     * for intermittent media-list failures on the tested firmware. Kept on by default.
+     */
+    var freshSessionPerCapture = true
+
+    private fun openSession(): LensMooSession {
         if (ownerId.isBlank()) throw GlassesException("חסר מזהה בעלים (Owner ID) למשקפי LensMoo. הזן אותו בהגדרות.")
-        val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-        val watchdog = Executors.newSingleThreadScheduledExecutor()
-        val timeout = watchdog.schedule({ runCatching { socket.close() } }, 20, TimeUnit.SECONDS)
-        try {
-            socket.connect()
-        } catch (e: Exception) {
-            runCatching { socket.close() }
-            throw GlassesException("לא הצלחתי להתחבר למשקפיים בבלוטות'. ודא שהם דלוקים, מצומדים לטלפון ושאפליקציית LensMoo סגורה.", e)
-        } finally {
-            timeout.cancel(false); watchdog.shutdownNow()
-        }
-        val s = LensMooSession(SocketTransport(socket), onAiButton = { onEvent(GlassesEvent.AiButton) },
+        val s = LensMooSession(open(), onAiButton = { onEvent(GlassesEvent.AiButton) },
             onDisconnected = { onEvent(GlassesEvent.Disconnected(it)) })
         s.startReader()
         info = s.handshake(ownerId)
-        session = s
+        return s
+    }
+
+    override fun connect() {
+        session = openSession()
         onEvent(GlassesEvent.Status("מחובר: ${info?.model} ${info?.version}"))
     }
 
     override fun disconnect() { session?.close(); session = null }
 
-    override fun capturePhoto(): ByteArray =
-        (session ?: throw GlassesException("המשקפיים לא מחוברים")).capture()
+    override fun capturePhoto(): ByteArray {
+        var s = session ?: throw GlassesException("המשקפיים לא מחוברים")
+        if (freshSessionPerCapture) {
+            s.close()
+            session = null
+            s = try { openSession() } catch (e: Exception) {
+                onEvent(GlassesEvent.Disconnected("reconnect before capture failed"))
+                throw e
+            }
+            session = s
+        }
+        return s.capture()
+    }
 
     override fun battery(): Int? = session?.battery()
 
@@ -62,5 +74,25 @@ class LensMooGlasses(
 
     companion object {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+
+        /** Real glasses: a new RFCOMM socket per session, with a 20 s connect watchdog. */
+        @SuppressLint("MissingPermission")
+        fun bluetooth(device: BluetoothDevice, ownerId: String): LensMooGlasses {
+            val name = runCatching { device.name }.getOrNull() ?: device.address
+            return LensMooGlasses(name, ownerId) {
+                val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                val watchdog = Executors.newSingleThreadScheduledExecutor()
+                val timeout = watchdog.schedule({ runCatching { socket.close() } }, 20, TimeUnit.SECONDS)
+                try {
+                    socket.connect()
+                } catch (e: Exception) {
+                    runCatching { socket.close() }
+                    throw GlassesException("לא הצלחתי להתחבר למשקפיים בבלוטות'. ודא שהם דלוקים, מצומדים לטלפון ושאפליקציית LensMoo סגורה.", e)
+                } finally {
+                    timeout.cancel(false); watchdog.shutdownNow()
+                }
+                SocketTransport(socket)
+            }
+        }
     }
 }

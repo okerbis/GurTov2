@@ -65,9 +65,18 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
                     "אין קול עברי במנוע ההקראה. הגדרות ← ניהול כללי ← שפה וקלט ← המרת טקסט לדיבור ← מנוע Google ← התקנת נתוני קול ← עברית.")
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { main.post { speechFinished() } }
+                    override fun onDone(id: String?) {
+                        main.post {
+                            if (id?.startsWith("file:") == true) playFile(java.io.File(id.removePrefix("file:"))) else speechFinished()
+                        }
+                    }
                     @Deprecated("Deprecated in Java")
-                    override fun onError(id: String?) { main.post { speechFinished() } }
+                    override fun onError(id: String?) {
+                        main.post {
+                            if (id?.startsWith("file:") == true) { java.io.File(id.removePrefix("file:")).delete(); nextFileChunk() }
+                            else speechFinished()
+                        }
+                    }
                 })
             }
         }
@@ -81,10 +90,62 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         val t = tts
         if (t == null || !ttsReady) return
         if (listening) cancel()
+        if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) { speakThroughHeadset(text); return }
         speaking++
-        val params = Bundle()
-        if (useBluetoothHeadset) params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_VOICE_CALL)
-        t.speak(text, TextToSpeech.QUEUE_ADD, params, "u${System.nanoTime()}")
+        t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "u${System.nanoTime()}")
+    }
+
+    // --- Glasses / headset playback -----------------------------------------------------------
+    // CyanBridge PR #32 found that letting the separate TTS service play on the SCO route made Android
+    // expire the route; it synthesises to a private WAV and plays it with an app-owned MediaPlayer
+    // (voice-communication attributes, preferred device = the headset). Same approach here. UNTESTED.
+    private val fileQueue = ArrayDeque<String>()
+    private var fileActive = false
+    private var player: android.media.MediaPlayer? = null
+
+    private fun speakThroughHeadset(text: String) {
+        fileQueue.addAll(chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1))
+        if (!fileActive) { fileActive = true; speaking++; nextFileChunk() }
+    }
+
+    private fun chunks(text: String, max: Int): List<String> {
+        val out = mutableListOf<String>()
+        var rest = text.trim()
+        while (rest.length > max) {
+            var cut = rest.lastIndexOf(' ', max).takeIf { it > max / 2 } ?: max
+            if (Character.isHighSurrogate(rest[cut - 1])) cut--
+            out += rest.substring(0, cut); rest = rest.substring(cut).trim()
+        }
+        if (rest.isNotEmpty()) out += rest
+        return out
+    }
+
+    private fun nextFileChunk() {
+        val chunk = fileQueue.removeFirstOrNull()
+        if (chunk == null) { fileActive = false; speechFinished(); return }
+        val f = java.io.File(context.cacheDir, "tts-${System.nanoTime()}.wav")
+        val r = tts?.synthesizeToFile(chunk, Bundle(), f, "file:${f.absolutePath}") ?: TextToSpeech.ERROR
+        if (r != TextToSpeech.SUCCESS) { f.delete(); nextFileChunk() }
+    }
+
+    private fun playFile(f: java.io.File) {
+        val am = context.getSystemService(AudioManager::class.java)
+        val mp = android.media.MediaPlayer()
+        player = mp
+        fun done() { runCatching { mp.release() }; player = null; f.delete(); nextFileChunk() }
+        try {
+            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            mp.setDataSource(f.absolutePath)
+            if (Build.VERSION.SDK_INT >= 31) am?.communicationDevice?.let { mp.setPreferredDevice(it) }
+            mp.setOnCompletionListener { done() }
+            mp.setOnErrorListener { _, _, _ -> done(); true }
+            mp.prepare()
+            mp.start()
+        } catch (e: Exception) {
+            listener.onSpeechProblem("השמעה דרך המשקפיים נכשלה (${e.javaClass.simpleName}).", false)
+            done()
+        }
     }
 
     private var pendingListen: Mode? = null
@@ -198,6 +259,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
 
     fun shutdown() {
         cancel()
+        fileQueue.clear(); runCatching { player?.release() }; player = null
         recognizer?.destroy(); recognizer = null
         tts?.shutdown(); tts = null
         if (useBluetoothHeadset) routeAudio(false)
