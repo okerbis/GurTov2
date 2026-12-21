@@ -27,3 +27,4 @@ android/*.jks
 android/.idea/
 *.apk
 *.aab
+smoke-*.json

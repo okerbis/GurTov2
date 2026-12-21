@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
     private lateinit var input: EditText
     private lateinit var handsFree: CheckBox
     private lateinit var micButton: Button
+    private lateinit var preview: android.widget.ImageView
     private var pendingCapture: Incoming.CaptureRequest? = null
     private var photoUri: Uri? = null
     private var afterPermission: (() -> Unit)? = null
@@ -70,6 +71,10 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         val uri = photoUri
         val req = pendingCapture
         if (ok && uri != null && req != null) useImage(uri, req) else pendingCapture = null
+    }
+
+    private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendFile(uri)
     }
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -136,6 +141,15 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
             button("מתאים?") { JarvisCore.requestCapture("color.match") },
             button("מהגלריה") { pendingCapture = Incoming.CaptureRequest("color.identify", null, null, null, "", null); pickImage.launch("image/*") },
         ))
+
+        root.addView(label("מחשב"))
+        root.addView(row(
+            button("צילום מסך") { JarvisCore.command("desktop.screenshot") },
+            button("שלח קובץ למחשב") { pickFile.launch("*/*") },
+            button("מסכים") { JarvisCore.command("desktop.list_monitors") },
+        ))
+        preview = android.widget.ImageView(this).apply { adjustViewBounds = true; visibility = View.GONE; setOnClickListener { visibility = View.GONE } }
+        root.addView(preview, LinearLayout.LayoutParams(MATCH_PARENT, dp(180)))
 
         root.addView(label("משקפיים"))
         root.addView(row(
@@ -207,6 +221,12 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         main.postDelayed({ if (dialog.isShowing) dialog.dismiss() }, remainingMs)
     }
 
+    override fun onImage(jpeg: ByteArray) {
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
+        preview.setImageBitmap(bmp)
+        preview.visibility = View.VISIBLE
+    }
+
     override fun requestPhoneCamera(req: Incoming.CaptureRequest): Boolean {
         pendingCapture = req
         ensure(listOf(Manifest.permission.CAMERA)) {
@@ -227,6 +247,24 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
                 main.post { JarvisCore.deliverImage(jpeg, req) }
             } catch (e: Exception) {
                 main.post { toast("לא הצלחתי לקרוא את התמונה: ${e.message}") }
+            }
+        }
+    }
+
+    private fun sendFile(uri: Uri) {
+        bg.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "file.bin"
+                val data = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                if (data.size > 8 * 1024 * 1024) { main.post { toast("הקובץ גדול מ-8MB; העבר אותו בדרך אחרת") }; return@execute }
+                main.post {
+                    JarvisCore.command("transfer.receive", org.json.JSONObject().put("filename", name)
+                        .put("data_b64", java.util.Base64.getEncoder().encodeToString(data)))
+                    toast("נשלח: $name (המחשב יבקש אישור)")
+                }
+            } catch (e: Exception) {
+                main.post { toast("לא הצלחתי לקרוא את הקובץ: ${e.message}") }
             }
         }
     }

@@ -79,6 +79,9 @@ class JarvisConnection(
     fun send(msg: JSONObject, expectReply: Boolean = true): String {
         val id = msg.optString("id").ifEmpty { com.jarvis.glasses.protocol.Messages.newId().also { msg.put("id", it) } }
         val text = msg.toString()
+        // OkHttp closes a WebSocket whose send queue exceeds 16 MiB; a message that large would loop
+        // forever between "closed" and "resent from the outbox". Refuse it up front.
+        require(text.length <= MAX_MESSAGE_CHARS) { "ההודעה גדולה מדי לשליחה (${text.length / 1_048_576}MB)" }
         synchronized(lock) {
             if (expectReply) {
                 outbox[id] = text
@@ -94,7 +97,7 @@ class JarvisConnection(
     fun dropConnection() = synchronized(lock) { ws?.cancel() }
 
     private fun trimOutboxLocked() {
-        while (outbox.size > 100 || outboxBytes > 40L * 1024 * 1024) {
+        while (outbox.size > 100 || outboxBytes > MAX_OUTBOX_CHARS) {
             val first = outbox.entries.first()
             outboxBytes -= first.value.length
             outbox.remove(first.key)
@@ -171,6 +174,11 @@ class JarvisConnection(
         setState(LinkState.WAITING_RETRY, "$why. מנסה שוב בעוד ${(delay + 999) / 1000} שניות.")
         retry = scheduler.schedule({ synchronized(lock) { if (state == LinkState.WAITING_RETRY) connectLocked() } },
             delay, TimeUnit.MILLISECONDS)
+    }
+
+    companion object {
+        const val MAX_MESSAGE_CHARS = 12 * 1024 * 1024
+        const val MAX_OUTBOX_CHARS = 14L * 1024 * 1024
     }
 
     private fun describe(t: Throwable): String = when {

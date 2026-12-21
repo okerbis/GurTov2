@@ -160,6 +160,14 @@ class NetworkTest {
         conn.stop()
     }
 
+    @Test fun oversizedMessageIsRefusedInsteadOfLooping() {
+        val conn = JarvisConnection(endpoint(), "good-token", Collector())
+        val big = Messages.command("transfer.receive", JSONObject().put("data_b64", "A".repeat(JarvisConnection.MAX_MESSAGE_CHARS)))
+        try { conn.send(big); fail("must refuse") } catch (e: IllegalArgumentException) { /* expected */ }
+        assertEquals(0, conn.pendingCount)
+        conn.stop()
+    }
+
     @Test fun stopsRetryingWhenTokenIsRevoked() {
         requireToken = "something-else"
         val c = Collector()
@@ -186,6 +194,8 @@ class NetworkTest {
         val conn = JarvisConnection(endpoint(), "good-token", c, backoff = Backoff(baseMs = 50, maxMs = 100, minMs = 10))
         conn.start()
         assertTrue(c.awaitState(LinkState.CONNECTED))
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (sockets.isEmpty() && System.nanoTime() < end) Thread.sleep(20)  // server-side onOpen may lag the client's
         sockets.last().close(1012, "server restart")
         assertTrue(c.awaitState(LinkState.WAITING_RETRY))
         assertTrue(c.awaitState(LinkState.CONNECTED))

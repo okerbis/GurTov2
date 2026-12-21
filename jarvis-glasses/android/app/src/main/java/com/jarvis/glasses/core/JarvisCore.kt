@@ -33,6 +33,8 @@ object JarvisCore {
         fun onStateChanged() {}
         fun onLog(line: String) {}
         fun onConfirmRequest(req: Incoming.ConfirmRequest) {}
+        /** An image from the PC (e.g. a screenshot preview). */
+        fun onImage(jpeg: ByteArray) {}
         /** No glasses camera available: ask the visible activity to take a phone photo. Return false if it can't. */
         fun requestPhoneCamera(req: Incoming.CaptureRequest): Boolean = false
     }
@@ -142,7 +144,10 @@ object JarvisCore {
             is Incoming.Welcome -> { pcName = m.pcName; note("מחובר למחשב ${m.pcName}"); sendGlassesStatus() }
             is Incoming.Reply -> {
                 if (m.speech.isNotBlank()) { note("ג'רוויס: ${m.speech}"); if (!m.silent) say(m.speech) }
-                if (m.data.has("preview_jpeg_b64")) note("(התקבל צילום מסך)")
+                m.data.optString("preview_jpeg_b64").takeIf { it.isNotEmpty() }?.let { b64 ->
+                    runCatching { java.util.Base64.getDecoder().decode(b64) }.getOrNull()?.let { ui?.onImage(it) }
+                    note("(התקבל צילום מסך)")
+                }
             }
             is Incoming.CaptureRequest -> capture(m)
             is Incoming.ConfirmRequest -> {
@@ -182,7 +187,8 @@ object JarvisCore {
     }
 
     fun command(name: String, args: org.json.JSONObject = org.json.JSONObject()) {
-        connection?.send(Messages.command(name, args)) ?: say("הטלפון לא מצומד למחשב.")
+        val c = connection ?: return say("הטלפון לא מצומד למחשב.")
+        try { c.send(Messages.command(name, args)) } catch (e: IllegalArgumentException) { note(e.message ?: "too large"); say(e.message ?: "") }
     }
 
     // -------------------------------------------------------------------------------------- capture
