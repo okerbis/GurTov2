@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Personal test build: no access to other apps' notifications. -->
+        <service android:name=".notify.JarvisNotificationService" tools:node="remove" />
+    </application>
+</manifest>

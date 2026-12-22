@@ -26,6 +26,7 @@ import java.util.Locale
  * The label/page builders do disk and provider reads: call them off the main thread.
  */
 object CcModel {
+    val hasNotificationHub = com.jarvis.glasses.BuildConfig.BUILD_TYPE != "staging"
     private val hm = SimpleDateFormat("HH:mm", Locale.UK)
     private val day = SimpleDateFormat("EEE d MMM", Locale.UK)
 
@@ -120,6 +121,7 @@ object CcModel {
         }))
 
         o.put("notifications", when {
+            !hasNotificationHub -> label("Notifications", "Unavailable in Test")
             JarvisCore.prefs.notifyApps.isEmpty() -> label("Notifications", "Choose apps", true)
             !NotificationCenter.hasAccess(c) -> label("Notifications", "Access needed", true)
             !JarvisCore.prefs.watchNotifications -> label("Notifications", "Off")
@@ -212,10 +214,11 @@ object CcModel {
             row("glasses", "Glasses and vision", if (g != null && g.connected) "${g.displayName}" + (JarvisCore.glassesBattery?.let { ", battery $it%" } ?: "")
                 else "Not connected · phone camera", link = true),
             row("notifications", "Notifications", when {
+                !hasNotificationHub -> "Unavailable in Test"
                 !access -> "Access needed"
                 !JarvisCore.prefs.watchNotifications -> "Off"
                 else -> "${JarvisCore.waitingNotifications} waiting"
-            }, link = true, attention = !access),
+            }, link = true, attention = hasNotificationHub && !access),
             row("calendar", "Calendar", when {
                 !CalendarSource.granted(c) -> "Access needed"
                 ev != null -> "${ev.title} · ${when_(ev.begin)}"
@@ -229,33 +232,35 @@ object CcModel {
 
     private fun settings(c: Context): JSONObject {
         val p = JarvisCore.prefs
-        val rows = listOf(
+        val rows = listOfNotNull(
             sw("wake", "Listen for my name", "Microphone stays on; a notification shows it", JarvisCore.speech.handsFree),
             sw("vision", "Let JARVIS see", "Only when you ask it to look", p.visionAllowed),
             sw("voice", "Speak replies aloud", "Off keeps text only", p.speakReplies),
-            sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),
+            if (!hasNotificationHub) null else sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),
             sw("english", "Always answer in English", "Whatever language you speak", p.alwaysEnglish),
-            sw("alerts", "Proactive alerts", "Announce messages and reminders", p.proactiveAlerts),
-            sw("quiet", "Quiet hours", "${AlertPolicy.hhmm(p.quietStart)}–${AlertPolicy.hhmm(p.quietEnd)} · priority contacts still come through", p.quietHoursOn),
+            sw("alerts", "Proactive alerts", if (hasNotificationHub) "Announce messages and reminders" else "Announce reminders", p.proactiveAlerts),
+            sw("quiet", "Quiet hours", "${AlertPolicy.hhmm(p.quietStart)}–${AlertPolicy.hhmm(p.quietEnd)}", p.quietHoursOn),
             sw("briefing", "Morning briefing", "Every day at ${AlertPolicy.hhmm(p.briefingAt)}", p.briefingOn),
-            row("notifyApps", "Notification apps", p.notifyApps.mapNotNull { MonitoredApps.byPkg(it)?.name }.joinToString(", ").ifBlank { "None" }, link = true),
-            row("retention", "Keep notification history", "${p.retentionDays} ${if (p.retentionDays == 1) "day" else "days"}", link = true),
-            row("priority", "Priority contacts", p.priorityContacts.joinToString(", ").ifBlank { "None yet" }, link = true),
+            if (!hasNotificationHub) null else row("notifyApps", "Notification apps", p.notifyApps.mapNotNull { MonitoredApps.byPkg(it)?.name }.joinToString(", ").ifBlank { "None" }, link = true),
+            if (!hasNotificationHub) null else row("retention", "Keep notification history", "${p.retentionDays} ${if (p.retentionDays == 1) "day" else "days"}", link = true),
+            if (!hasNotificationHub) null else row("priority", "Priority contacts", p.priorityContacts.joinToString(", ").ifBlank { "None yet" }, link = true),
             row("quietTimes", "Quiet hours times", "${AlertPolicy.hhmm(p.quietStart)} to ${AlertPolicy.hhmm(p.quietEnd)}", link = true),
             row("briefingTime", "Briefing time", AlertPolicy.hhmm(p.briefingAt), link = true),
             row("exact", "Exact reminder times", if (ReminderAlarms.exact(c)) "Allowed" else "Not allowed · timing may vary", link = true,
                 attention = !ReminderAlarms.exact(c)),
             row("calendarAccess", "Calendar access", if (CalendarSource.granted(c)) "Allowed" else "Not allowed", link = true, attention = !CalendarSource.granted(c)),
-            row("notifyAccess", "Notification access", if (NotificationCenter.hasAccess(c)) "Allowed" else "Not allowed", link = true, attention = !NotificationCenter.hasAccess(c)),
+            if (!hasNotificationHub) null else row("notifyAccess", "Notification access", if (NotificationCenter.hasAccess(c)) "Allowed" else "Not allowed", link = true, attention = !NotificationCenter.hasAccess(c)),
             row("englishVoice", "English voice", if (JarvisCore.speech.englishReady) "Installed" else "Not installed · replies stay on screen", link = true,
                 attention = !JarvisCore.speech.englishReady),
-            row("history", "Delete notification history", "Removes everything stored on this phone", acts = listOf(CcAction("deleteHistory", "Delete all", true))),
+            if (!hasNotificationHub) null else row("history", "Delete notification history", "Removes everything stored on this phone", acts = listOf(CcAction("deleteHistory", "Delete all", true))),
             row("advanced", "Advanced tools", "Pairing, glasses, hardware check, files", link = true),
         )
         return page("settings", "Settings", rows)
     }
 
     private fun notifications(c: Context): JSONObject {
+        if (!hasNotificationHub) return page("notifications", "Notifications", listOf(
+            row("info", "No access to other apps", "JARVIS reminders still work.")), back = true, tabOf = "command")
         if (JarvisCore.prefs.notifyApps.isEmpty()) return page("notifications", "Notifications", listOf(
             row("notifyApps", "Choose apps", "No apps selected", link = true)), back = true, tabOf = "command")
         if (!NotificationCenter.hasAccess(c)) return page("notifications", "Notifications", listOf(

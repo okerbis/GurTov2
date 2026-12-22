@@ -6,6 +6,14 @@ Updated 2026-12-22. Deadline 2026-12-26. Branches `codex/jarvis-windows-validati
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
 
+## 2026-12-22 · JARVIS Test 0.2.2-test
+
+Play Protect blocked installation of 0.2.1-test on the phone. Keep protection enabled.
+Staging now omits the notification listener from the merged manifest and disables its onboarding.
+Do not follow older notification access steps. No WhatsApp or email notification reading or replies in Test.
+Pair from Settings → Advanced tools. Verify status, Chrome, calendar (optional) and local reminders.
+CI checks the packaged manifest for absent listener and present reminder receiver. Phone installation unverified.
+
 ## 2026-12-22 · Windows validation branch
 
 Build 690a1b4, [CI run 50981919982](https://github.com/okerbis/GurTov2/actions/runs/50981919982): 72 staging JVM tests passed, two Python contract tests skipped (no JARVIS_PYTHON). APK signature and package ID verified. Linux Python suite 246 passed, simulation and golden checks passed.

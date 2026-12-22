@@ -388,6 +388,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     if (core.pcConnected) listOf(CcAction("pc.screenshot", "Screenshot")) else emptyList())
             }
             "notifications" -> when {
+                !CcModel.hasNotificationHub -> describe(id, "Notifications", "This test build cannot read other apps’ notifications. My own reminders still work.")
                 core.prefs.notifyApps.isEmpty() -> describe(id, "Notifications", "Choose which apps to watch first, sir.",
                     listOf(CcAction("notify.choose", "Choose apps")))
                 !NotificationCenter.hasAccess(this) -> describe(id, "Notifications",
@@ -522,6 +523,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
 
     // ------------------------------------------------------------------------- notifications
     private fun notificationOnboarding() {
+        if (!CcModel.hasNotificationHub) return
         AlertDialog.Builder(this, DIALOG).setTitle("Notification access")
             .setMessage("JARVIS reads notifications only from the apps you select (WhatsApp, Gmail, Outlook, Google Calendar). " +
                 "Selected messages are stored locally. Detected codes are skipped. Detection is imperfect. No notification content goes to AI or the PC.\n\n" +
