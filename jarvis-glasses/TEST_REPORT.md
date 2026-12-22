@@ -7,6 +7,7 @@ Staging now omits the notification listener from the merged manifest and disable
 Do not follow older notification access steps. No WhatsApp or email notification reading or replies in Test.
 Pair from Settings → Advanced tools. Verify status, Chrome, calendar (optional) and local reminders.
 CI checks the packaged manifest for absent listener and present reminder receiver. Phone installation unverified.
+The unavailable status is informational only, with no action buttons.
 
 ## 2026-12-22 · Staging 0.2.1-test
 

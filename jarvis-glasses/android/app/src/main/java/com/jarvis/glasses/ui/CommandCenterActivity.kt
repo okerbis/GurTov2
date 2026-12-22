@@ -388,7 +388,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     if (core.pcConnected) listOf(CcAction("pc.screenshot", "Screenshot")) else emptyList())
             }
             "notifications" -> when {
-                !CcModel.hasNotificationHub -> describe(id, "Notifications", "This test build cannot read other apps’ notifications. My own reminders still work.")
+                !CcModel.hasNotificationHub -> describe(id, "Notifications", "This test build cannot read other apps’ notifications. My own reminders still work.", emptyList())
                 core.prefs.notifyApps.isEmpty() -> describe(id, "Notifications", "Choose which apps to watch first, sir.",
                     listOf(CcAction("notify.choose", "Choose apps")))
                 !NotificationCenter.hasAccess(this) -> describe(id, "Notifications",
