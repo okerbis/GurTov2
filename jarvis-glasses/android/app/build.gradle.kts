@@ -16,7 +16,30 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
+    // Optional personal signing key for the Full build, from environment variables only (never from Git), so new
+    // versions install as updates instead of needing an uninstall. Without it the Full build is debug-signed.
+    val personalKey = System.getenv("JARVIS_KEYSTORE")?.takeIf { file(it).exists() }
+    signingConfigs {
+        if (personalKey != null) create("personal") {
+            storeFile = file(personalKey)
+            storePassword = System.getenv("JARVIS_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("JARVIS_KEY_ALIAS") ?: "jarvis"
+            keyPassword = System.getenv("JARVIS_KEY_PASSWORD") ?: System.getenv("JARVIS_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
+        // Full personal build for ADB installation: keeps the NotificationListenerService (only the apps the user
+        // selects are read; sensitive content is filtered; replies need confirmation). Installs beside the Test
+        // build and the original app, with its own data and pairing.
+        create("full") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".full"
+            versionNameSuffix = "-full"
+            manifestPlaceholders["appLabel"] = "JARVIS Full"
+            matchingFallbacks += listOf("debug")
+            if (personalKey != null) signingConfig = signingConfigs.getByName("personal")
+        }
         // Separate test APK: installs beside the known-working app (different application ID, label and data),
         // so testing never overwrites or unpairs it. Debug-signed like the debug build.
         create("staging") {

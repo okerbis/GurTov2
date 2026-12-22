@@ -263,7 +263,9 @@ object CcModel {
 
     private fun notifications(c: Context): JSONObject {
         if (!hasNotificationHub) return page("notifications", "Notifications", listOf(
-            row("info", "No access to other apps", "JARVIS reminders still work.")), back = true, tabOf = "command")
+            row("info", "No access to other apps", "JARVIS reminders still work."),
+            row("full", "Notifications live in JARVIS Full", "Installed from the PC with adb · see docs/NOTIFICATION_ACCESS.md")),
+            back = true, tabOf = "command")
         if (JarvisCore.prefs.notifyApps.isEmpty()) return page("notifications", "Notifications", listOf(
             row("notifyApps", "Choose apps", "No apps selected", link = true)), back = true, tabOf = "command")
         if (!NotificationCenter.hasAccess(c)) return page("notifications", "Notifications", listOf(
