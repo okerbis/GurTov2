@@ -56,6 +56,9 @@ NODE_PATH=$(npm root -g) node cc-dev/render-check.js <out dir>
 ### Results
 Python 318 passed with the real Kokoro model (317 + 1 skipped without it); simulation passed; Android 98 JVM tests
 passed, lint 0 errors; both APKs built and signature-verified (digests in TEST_REPORT.md); render check passed.
+CI on `codex/jarvis-windows-validation` at `00a8121`: [run 51017895376](https://github.com/okerbis/GurTov2/actions/runs/51017895376)
+passed (tests, staging and full assembly, manifest checks); artifacts `JARVIS-Test-staging` and `JARVIS-Full-adb`
+(CI debug key, differs from the APK built here).
 
 ### Known issues / blockers
 * Nothing ran on Windows or the phone in this sprint: kokoro-onnx on Windows, CPU timings, playback, Bluetooth,

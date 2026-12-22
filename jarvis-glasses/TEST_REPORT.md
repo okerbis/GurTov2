@@ -20,6 +20,7 @@ phone or glasses.
 | `android/cc-dev/render-check.js` | **ALL PASSED** (approved UI unchanged; only settings rows added from Kotlin) |
 | `ruff --select F,E9` on files changed this sprint | clean (one pre-existing unused variable left in `test_memory_voice_intents.py`) |
 | CI workflow YAML (`.github/workflows/jarvis-android.yml`) | parses; adds the full build with package, listener and absent-permission checks |
+| CI on `codex/jarvis-windows-validation` at `00a8121` | [run 51017895376](https://github.com/okerbis/GurTov2/actions/runs/51017895376) **success**; artifacts `JARVIS-Test-staging` (zip digest sha256:cc805de0…) and `JARVIS-Full-adb` (zip digest sha256:07b7715e…), signed with CI's own debug key |
 
 Not run here: Windows (`VOICE_SETUP.cmd`, kokoro-onnx on Windows, CPU timings), the real Claude Code CLI (only
 `claude auth status`, which makes no model call), Ollama, playback on the phone, Bluetooth, `adb install`, Play
