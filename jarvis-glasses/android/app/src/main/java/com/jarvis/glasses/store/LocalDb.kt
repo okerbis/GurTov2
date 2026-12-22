@@ -12,7 +12,7 @@ import com.jarvis.glasses.notify.NotificationRepo
  * App-private SQLite database (excluded from backup and device transfer by the manifest).
  * Holds notification history, the conversation log and reminders. Nothing here is sent anywhere by itself.
  */
-class LocalDb(context: Context) : SQLiteOpenHelper(context, "jarvis-local.db", null, 1) {
+class LocalDb(context: Context) : SQLiteOpenHelper(context, "jarvis-local.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE notifications (id TEXT PRIMARY KEY, nkey TEXT NOT NULL, pkg TEXT NOT NULL, app TEXT NOT NULL,
             sender TEXT, title TEXT, body TEXT NOT NULL, ts INTEGER NOT NULL, conv TEXT, sensitive INTEGER NOT NULL,
@@ -22,10 +22,15 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "jarvis-local.db", n
         db.execSQL("""CREATE TABLE conversation (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, role TEXT NOT NULL,
             body TEXT NOT NULL)""")
         db.execSQL("""CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, due INTEGER,
-            created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'reminder')""")
+            created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'reminder', posted INTEGER NOT NULL DEFAULT 0)""")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE reminders ADD COLUMN posted INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("DELETE FROM notifications WHERE sensitive != 0")
+        }
+    }
 }
 
 class NotificationStore(private val db: LocalDb) : NotificationRepo {
@@ -37,6 +42,7 @@ class NotificationStore(private val db: LocalDb) : NotificationRepo {
     private val cols = "id, nkey, pkg, app, sender, title, body, ts, conv, sensitive, replyable, self, dismissed, read"
 
     override fun insertIfNew(item: NotificationItem): Boolean {
+        if (item.sensitive) return false
         val v = ContentValues().apply {
             put("id", item.id); put("nkey", item.key); put("pkg", item.pkg); put("app", item.app); put("sender", item.sender)
             put("title", item.title); put("body", item.text); put("ts", item.timestamp); put("conv", item.conversation)

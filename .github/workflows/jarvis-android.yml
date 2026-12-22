@@ -1,4 +1,4 @@
-name: JARVIS Android debug
+name: JARVIS Android staging
 on:
   push:
     branches: [codex/jarvis-windows-validation]
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  debug:
+  staging:
     if: github.repository == 'okerbis/GurTov2' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -24,13 +24,15 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
-          apk=app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:assembleStaging
+          apk=app/build/outputs/apk/staging/app-staging.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          test "$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | sed -n "1s/^package: name='\([^']*\)'.*/\1/p")" = "com.jarvis.glasses.test"
+          grep -h "<testsuite " app/build/test-results/testStagingUnitTest/TEST-*.xml
           sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: JARVIS-Android-debug
-          path: jarvis-glasses/android/app/build/outputs/apk/debug/app-debug.apk
+          name: JARVIS-Test-staging
+          path: jarvis-glasses/android/app/build/outputs/apk/staging/app-staging.apk
           if-no-files-found: error
           retention-days: 3

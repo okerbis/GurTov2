@@ -51,7 +51,7 @@ object AlertPolicy {
 
     fun isPriority(sender: String?, priority: List<String>): Boolean {
         val s = sender?.trim()?.lowercase() ?: return false
-        return s.isNotEmpty() && priority.any { it.trim().lowercase().let { p -> p.isNotEmpty() && (s == p || s.startsWith("$p ") || s.contains(p)) } }
+        return s.isNotEmpty() && priority.any { it.trim().lowercase().let { p -> p.isNotEmpty() && (s == p || s.startsWith("$p ")) } }
     }
 
     /** Announce now? Priority contacts break through quiet hours; nothing is announced when alerts are off. */

@@ -1,10 +1,14 @@
 # Project state — JARVIS Glasses V1
 
-Updated 2026-12-21. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
+Updated 2026-12-22. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
 (Sprints 1–4 below; merged into the codex branch on 2026-12-22).
 
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
+
+## 2026-12-22 · Windows validation branch
+
+Original phone pairing, status and Chrome launch user-confirmed. Staging 0.2.1-test adds opt-in app selection, pre-storage filtering, reply revalidation and reminder posted state independent of completion. Pending device validation including Android notification behaviour and database upgrade.
 
 ## Phase 1 — Environment audit
 

@@ -1,5 +1,9 @@
 # Test report
 
+## 2026-12-22 · Staging 0.2.1-test
+
+Added JVM regression cases for selection, secret filtering, group destinations, echo matching and reminder state. CI now checks the staging application ID and signature. Device tests pending for permissions, silent hours, reply action changes and Done. Original app pairing/status/Chrome confirmed by user.
+
 ## Sprints 1–4 on `claude/happy-cannon-oelf0x` · 2026-12-21 (Linux container)
 
 | Check | Result |

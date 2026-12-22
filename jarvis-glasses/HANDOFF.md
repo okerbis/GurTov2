@@ -1,8 +1,14 @@
 # Handoff
 
-Last update: 2026-12-21 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
+Last update: 2026-12-22 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
 `claude/happy-cannon-oelf0x` (Sprints 1–4, see below). No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
+
+## 2026-12-22 · JARVIS Test 0.2.1-test (supersedes earlier install instructions)
+
+CI builds only staging (com.jarvis.glasses.test). Keep the original JARVIS installed. A prior Test build may have a different debug signer. Do not remove any app without checking its data first.
+The user verified pairing, a status request and opening Chrome on the original app. Repeat on Test with a separate pairing. No glasses or Test device verification yet.
+Choose WhatsApp in Settings → Notification apps before granting listener access. Confirm only test messages. Check group destination, updated notification rejection and silent reminders that remain open until Done. Filtering is heuristic. Existing selections persist.
 
 ## Sprint 1–4 · Command Center, Notification Hub, assistant · 2026-12-21 (Claude Code)
 
@@ -10,7 +16,7 @@ Branch `claude/happy-cannon-oelf0x`, based on `codex/jarvis-windows-validation` 
 Commits: `551a805` staging build + Command Center assets · `6c6389b` Android Command Center, notification hub,
 assistant core · `08ab984` PC agent vault/persona · `966fd78` docs. Fast-forwarded into
 `codex/jarvis-windows-validation` on 2026-12-22 at the user's request; CI run 50976455575 passed there.
-**Caution:** CI builds the *debug* type, so its artifact from `966fd78` on is the new Command Center under the
+**Historical:** Previous CI built the *debug* type, so its artifact from `966fd78` on is the new Command Center under the
 original package `com.jarvis.glasses` and would replace the known-working app. To keep that app, install the
 staging APK ("JARVIS Test") instead; the known-working artifact is from run 50876836830 (digest in TEST_REPORT.md).
 
@@ -51,7 +57,7 @@ uninstall "JARVIS Test" before installing one from a different builder.
   **Fixed PC intent replies are still Hebrew**, and **Kokoro George is not integrated yet** (TASKS.md).
 
 ### First run on the Z Flip 5 (user)
-1. Install `JARVIS-Test-0.2.0-test-staging.apk` (keep the known-working app installed). Open "JARVIS Test".
+1. Install `JARVIS-Test-0.2.1.apk` (keep the known-working app installed). Open "JARVIS Test".
 2. Pair: Settings → Advanced tools → scan the PC QR (same as before). Send a typed "status".
 3. Notifications: tap the Notifications label → Grant access. If the switch is greyed out: App info → ⋮ →
    Allow restricted settings, then grant again. Choose apps in Settings → Notification apps.

@@ -12,6 +12,8 @@ object SensitiveFilter {
     )
     // 4-8 digits, optionally split as 123-456 / 123 456, or a short letter prefix such as G-123456.
     private val CODE = Regex("(?<![\\d.,])(?:[A-Z]{1,3}-)?\\d{3,4}[- ]?\\d{2,4}(?![\\d.,])|(?<![\\d.,])\\d{4,8}(?![\\d.,])")
+    private val BARE = Regex("""^\s*\d{3,4}[- ]?\d{1,4}[.!]?\s*$""")
+    private val PASSWORD = Regex("""(?i)(password|passcode|סיסמ[הא]|\botp\b|\bpin\b)\s*[:=]\s*\S+""")
     private val STRONG = Regex("(?i)(is your (verification |security |login |one[- ]time )?code|your code is|קוד האימות|קוד הכניסה|G-\\d{6})")
     private val CARD = Regex("\\b(?:\\d{4}[ -]?){3}\\d{4}\\b")
     private val URL = Regex("(?i)\\bhttps?://\\S+|\\bwww\\.\\S+")
@@ -20,8 +22,9 @@ object SensitiveFilter {
 
     fun isSensitive(text: String?): Boolean {
         if (text.isNullOrBlank()) return false
+        if (BARE.matches(text) || PASSWORD.containsMatchIn(text)) return true
         if (STRONG.containsMatchIn(text) || CARD.containsMatchIn(text)) return true
-        return KEYWORDS.containsMatchIn(text) && CODE.containsMatchIn(text)
+        return KEYWORDS.containsMatchIn(text) && CODE.containsMatchIn(text.replace(Regex("""[.,](?!\d)"""), " "))
     }
 
     fun redact(text: String): String = text

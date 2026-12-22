@@ -15,7 +15,7 @@ object MonitoredApps {
         MonitoredApp("com.microsoft.office.outlook", "Outlook", MonitoredApp.Kind.MAIL),
         MonitoredApp("com.google.android.calendar", "Google Calendar", MonitoredApp.Kind.CALENDAR),
     )
-    val DEFAULT_SELECTION = SUPPORTED.map { it.pkg }.toSet()
+    val DEFAULT_SELECTION: Set<String> = emptySet()
     fun byPkg(pkg: String) = SUPPORTED.firstOrNull { it.pkg == pkg }
 }
 
@@ -39,6 +39,7 @@ data class RawNotification(
     val textLines: List<String> = emptyList(),
     val hasReplyAction: Boolean = false,
     val visibilitySecret: Boolean = false,
+    val groupChat: Boolean = false,
 )
 
 /** A stored notification entry: one message, one e-mail line or one event. */
@@ -58,7 +59,19 @@ data class NotificationItem(
     val fromSelf: Boolean = false,
     val dismissed: Boolean = false,
     val read: Boolean = false,
-)
+) {
+    fun destination(): String? {
+        if (sensitive || dismissed || fromSelf || !replyable) return null
+        val target = conversation ?: title ?: return null
+        if (target.isBlank()) return null
+        return if (sender != null && target != sender) "Chat: $target\nMessage from: $sender"
+            else "Chat: $target"
+    }
+
+    fun matchesEcho(own: NotificationItem, body: String) =
+        own.fromSelf && pkg == own.pkg && key == own.key && conversation == own.conversation &&
+            own.text.trim() == body.trim()
+}
 
 object NotificationParser {
     private const val MAX_TEXT = 2_000
@@ -76,6 +89,20 @@ object NotificationParser {
      * ongoing notifications are skipped because the per-conversation notifications carry the same content.
      */
     fun parse(raw: RawNotification, appName: String = MonitoredApps.byPkg(raw.pkg)?.name ?: raw.pkg): List<NotificationItem> {
+        val common = listOfNotNull(raw.title, raw.subText, raw.conversationTitle).joinToString(" ")
+        val hidden = raw.visibilitySecret || SensitiveFilter.isSensitive(common) ||
+            listOfNotNull(raw.title, raw.subText, raw.conversationTitle, raw.text, raw.bigText)
+                .any { SensitiveFilter.isSensitive(it) } ||
+            listOfNotNull(raw.text, raw.bigText).any { SensitiveFilter.isSensitive("$common $it") }
+        return split(raw, appName).map { item ->
+            val secret = hidden || item.sensitive || SensitiveFilter.isSensitive(item.text) ||
+                SensitiveFilter.isSensitive("$common ${item.sender.orEmpty()} ${item.text}")
+            if (secret) item.copy(sensitive = true, sender = null, title = null, text = "",
+                conversation = null, replyable = false) else item
+        }
+    }
+
+    private fun split(raw: RawNotification, appName: String): List<NotificationItem> {
         if (raw.isGroupSummary || raw.isOngoing) return emptyList()
         val conv = clean(raw.conversationTitle)
         if (raw.messages.isNotEmpty()) {
@@ -87,7 +114,8 @@ object NotificationParser {
                     id = stableId(raw.pkg, conv ?: clean(raw.title), sender, m.timestamp, text),
                     key = raw.key, pkg = raw.pkg, app = appName, sender = sender ?: conv ?: clean(raw.title),
                     title = conv ?: clean(raw.title), text = text, timestamp = m.timestamp, conversation = conv ?: clean(raw.title),
-                    sensitive = raw.visibilitySecret || SensitiveFilter.isSensitive(text), replyable = raw.hasReplyAction,
+                    sensitive = raw.visibilitySecret || SensitiveFilter.isSensitive(text),
+                    replyable = raw.hasReplyAction && (!raw.groupChat || conv != null),
                     fromSelf = fromSelf,
                 )
             }
@@ -111,7 +139,7 @@ object NotificationParser {
         return NotificationItem(stableId(raw.pkg, title, ts, text), raw.key, raw.pkg, appName,
             sender = title, title = title, text = text, timestamp = ts, conversation = null,
             sensitive = raw.visibilitySecret || SensitiveFilter.isSensitive("${title.orEmpty()} $text"),
-            replyable = raw.hasReplyAction)
+            replyable = raw.hasReplyAction && !raw.groupChat)
     }
 }
 
@@ -168,8 +196,8 @@ class NotificationHub(private val repo: NotificationRepo, private val clock: () 
     fun onPosted(raw: RawNotification, enabled: Set<String>): Posted {
         if (raw.pkg !in enabled) return Posted(emptyList(), emptyList())
         val items = NotificationParser.parse(raw)
-        val fresh = items.filter { repo.insertIfNew(it) }
-        return Posted(fresh.filter { !it.fromSelf }, items.filter { it.fromSelf })
+        val fresh = items.filter { !it.sensitive && repo.insertIfNew(it) }
+        return Posted(fresh.filter { !it.fromSelf }, fresh.filter { it.fromSelf })
     }
 
     fun onRemoved(key: String): Int = repo.dismissKey(key)

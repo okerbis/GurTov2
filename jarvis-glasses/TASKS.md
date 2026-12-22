@@ -5,7 +5,7 @@
 |---|---|---|
 | U-1 | Done: PowerShell audit completed on the PC | keep raw hardware data private |
 | U-2 | Done: Windows extras and corrected simulation passed. | local server check |
-| U-3 | Install the APK on the Z Flip 5; grant microphone, camera, notifications, nearby devices | phone client |
+| U-3 | Keep original app. Pair JARVIS Test separately and test opt-in notifications and reminders | phone client |
 | U-4 | When the glasses arrive: note the Bluetooth name and which official app works with them (LensMoo / TuneBuds / other) | decides the protocol family |
 | U-5 | If LensMoo: find the owner ID (see HARDWARE_VALIDATION.md section Owner ID) | required by the handshake |
 | U-6 | Decide: may photos/notes ever go to a free cloud model (Gemini)? Default: no | privacy (D-005) |

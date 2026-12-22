@@ -344,7 +344,8 @@ object JarvisCore {
                 ReminderAlarms.schedule(app, id, r.dueAt)
                 val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(r.dueAt))
                 val day = if (java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.UK).let { f -> f.format(java.util.Date(r.dueAt)) != f.format(java.util.Date()) }) " tomorrow" else ""
-                "Very well, sir. I'll remind you to ${r.title}$day at $time" + if (ReminderAlarms.exact(app)) "." else ", give or take ten minutes. Allow exact alarms in Settings for precise timing."
+                if (!ReminderAlarms.canPost(app)) "Saved in Reminders, sir. Phone alerts are blocked. Please enable notifications."
+                else "Very well, sir. I'll remind you to ${r.title}$day at $time" + if (ReminderAlarms.exact(app)) "." else ", timing may vary. Allow exact alarms in Settings for precise timing."
             }
             conversation.add("jarvis", text)
             assistant.local(t, text, speak && speech.canSpeak(text), "reminders")
@@ -393,6 +394,7 @@ object JarvisCore {
     fun notificationsChanged(newItems: List<NotificationItem>) {
         NotificationCenter.read({ it.waitingCount() }) { n -> waitingNotifications = n; dataChanged() }
         val item = newItems.lastOrNull() ?: return
+        if (!prefs.watchNotifications || item.pkg !in prefs.notifyApps) return
         val cal = java.util.Calendar.getInstance()
         val minute = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
         val priority = AlertPolicy.isPriority(item.sender, prefs.priorityContacts)
@@ -412,9 +414,8 @@ object JarvisCore {
     }
 
     fun reminderFired(r: Reminder) {
-        reminders.setDone(r.id)
         dataChanged()
-        if (!prefs.proactiveAlerts) return
+        if (!ReminderAlarms.audible()) return
         assistant.notice("reminders", "Reminder", "", r.title,
             listOf(CcAction("r.snooze:${r.id}", "In 10 minutes"), CcAction("r.list", "All reminders")))
         val line = "A reminder, sir: ${r.title}"

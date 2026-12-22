@@ -15,7 +15,7 @@ import org.junit.Test
 /** All notification content below is synthetic test data. */
 class NotificationHubTest {
     private val wa = "com.whatsapp"
-    private val all = MonitoredApps.DEFAULT_SELECTION
+    private val all = MonitoredApps.SUPPORTED.map { it.pkg }.toSet()
     private val repo = MemoryNotificationRepo()
     private var now = 1_800_000_000_000L
     private val hub = NotificationHub(repo) { now }
@@ -127,5 +127,55 @@ class NotificationHubTest {
     @Test fun secretVisibilityMarksItemsSensitive() {
         val item = NotificationParser.parse(RawNotification("s", wa, now, 1, title = "X", text = "hello", visibilitySecret = true)).single()
         assertTrue(item.sensitive)
+    }
+
+    @Test fun selectionStartsEmpty() {
+        val m = chat("k", RawMessage("Dana", "hello", now))
+        assertTrue(hub.onPosted(m, MonitoredApps.DEFAULT_SELECTION).newItems.isEmpty())
+        assertTrue(repo.recent(10).isEmpty())
+    }
+
+    @Test fun secretsNeverReachTheStoreOrReplyTracker() {
+        val m = chat("k", RawMessage("Dana", "hello", now))
+        val secret = "Your OTP: 548921."
+        for (raw in listOf(m.copy(title = secret), m.copy(conversationTitle = secret),
+            m.copy(visibilitySecret = true), m.copy(subText = secret), m.copy(messages = emptyList(), text = secret),
+            chat("k", RawMessage(null, "123456", now)), chat("k", RawMessage("password: example", "hi", now)))) {
+            val result = hub.onPosted(raw, all)
+            assertTrue(result.newItems.isEmpty() && result.ownMessages.isEmpty())
+            val hidden = NotificationParser.parse(raw).single()
+            assertTrue(hidden.sensitive && hidden.sender == null && hidden.title == null &&
+                hidden.conversation == null && hidden.text.isEmpty() && hidden.destination() == null)
+        }
+        assertTrue(repo.recent(10).isEmpty())
+    }
+
+    @Test fun groupReplyIncludesDestinationAndAuthorAndRejectsUnnamedGroup() {
+        val raw = chat("g", RawMessage("Dana", "OK?", now), conv = "Family").copy(groupChat = true)
+        val item = NotificationParser.parse(raw).single()
+        assertEquals("Chat: Family\nMessage from: Dana", item.destination())
+        assertEquals(null, NotificationParser.parse(raw.copy(conversationTitle = null)).single().destination())
+        assertEquals(null, item.copy(dismissed = true).destination())
+    }
+
+    @Test fun replyEchoMustBelongToTheSameChatAndBeNew() {
+        val m = chat("g", RawMessage("Dana", "OK?", now), conv = "Family")
+        val item = hub.onPosted(m, all).newItems.single()
+        val raw = chat("g", RawMessage(null, "Yes", now + 1), conv = "Family")
+        val mine = hub.onPosted(raw, all).ownMessages.single()
+        assertTrue(item.matchesEcho(mine, "Yes"))
+        assertFalse(item.matchesEcho(mine.copy(conversation = "Team"), "Yes"))
+        assertFalse(item.matchesEcho(mine.copy(key = "other"), "Yes"))
+        assertTrue(hub.onPosted(raw, all).ownMessages.isEmpty())
+    }
+
+    @Test fun postingAnAlertDoesNotCompleteTheTask() {
+        val due = com.jarvis.glasses.assist.Reminder(1, "Example", now, now, false, "reminder")
+        assertTrue(due.needsAlarm)
+        val posted = due.copy(posted = true)
+        assertFalse(posted.needsAlarm)
+        assertFalse(posted.done)
+        assertFalse(due.copy(done = true).needsAlarm)
+        assertFalse(due.copy(due = null).needsAlarm)
     }
 }

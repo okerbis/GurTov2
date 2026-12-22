@@ -97,10 +97,10 @@ object CcModel {
         }))
 
         val open = JarvisCore.reminders.open()
-        val next = open.filter { it.due != null }.minByOrNull { it.due!! }
+        val next = open.filter { it.needsAlarm }.minByOrNull { it.due!! }
         o.put("reminders", label(if (next != null) "Reminders" else "Reminders", when {
             next != null -> "${next.title.take(14)} · ${hm.format(Date(next.due!!))}"
-            open.isNotEmpty() -> "${open.size} open ${if (open.size == 1) "task" else "tasks"}"
+            open.isNotEmpty() -> "${open.size} open"
             else -> "None set"
         }))
 
@@ -120,6 +120,7 @@ object CcModel {
         }))
 
         o.put("notifications", when {
+            JarvisCore.prefs.notifyApps.isEmpty() -> label("Notifications", "Choose apps", true)
             !NotificationCenter.hasAccess(c) -> label("Notifications", "Access needed", true)
             !JarvisCore.prefs.watchNotifications -> label("Notifications", "Off")
             else -> label("Notifications", JarvisCore.waitingNotifications.let { if (it == 0) "None waiting" else "$it waiting" },
@@ -242,7 +243,7 @@ object CcModel {
             row("priority", "Priority contacts", p.priorityContacts.joinToString(", ").ifBlank { "None yet" }, link = true),
             row("quietTimes", "Quiet hours times", "${AlertPolicy.hhmm(p.quietStart)} to ${AlertPolicy.hhmm(p.quietEnd)}", link = true),
             row("briefingTime", "Briefing time", AlertPolicy.hhmm(p.briefingAt), link = true),
-            row("exact", "Exact reminder times", if (ReminderAlarms.exact(c)) "Allowed" else "Not allowed · may be up to 10 min late", link = true,
+            row("exact", "Exact reminder times", if (ReminderAlarms.exact(c)) "Allowed" else "Not allowed · timing may vary", link = true,
                 attention = !ReminderAlarms.exact(c)),
             row("calendarAccess", "Calendar access", if (CalendarSource.granted(c)) "Allowed" else "Not allowed", link = true, attention = !CalendarSource.granted(c)),
             row("notifyAccess", "Notification access", if (NotificationCenter.hasAccess(c)) "Allowed" else "Not allowed", link = true, attention = !NotificationCenter.hasAccess(c)),
@@ -255,6 +256,8 @@ object CcModel {
     }
 
     private fun notifications(c: Context): JSONObject {
+        if (JarvisCore.prefs.notifyApps.isEmpty()) return page("notifications", "Notifications", listOf(
+            row("notifyApps", "Choose apps", "No apps selected", link = true)), back = true, tabOf = "command")
         if (!NotificationCenter.hasAccess(c)) return page("notifications", "Notifications", listOf(
             row("grant", "Allow notification access", "Step 1 of 2", link = true, attention = true),
             row("restricted", "Blocked? Allow restricted settings", "App info → ⋮ → Allow restricted settings", link = true)),
@@ -289,7 +292,12 @@ object CcModel {
     private fun remindersPage(): JSONObject {
         val rows = mutableListOf(row("add", "Add a reminder or task", "Or say \"remind me in 10 minutes to…\"", link = true))
         JarvisCore.reminders.open().forEach { r ->
-            rows += row("r${r.id}", r.title.take(60), r.due?.let { when_(it) } ?: "Task",
+            rows += row("r${r.id}", r.title.take(60), when {
+                    r.posted -> "Alert posted · awaiting Done"
+                    r.due == null -> "Task"
+                    r.due <= System.currentTimeMillis() -> "Overdue · no alert posted"
+                    else -> when_(r.due)
+                },
                 r.title, attention = r.due != null && r.due < System.currentTimeMillis(),
                 acts = listOf(CcAction("done", "Done"), CcAction("delete", "Delete", true)))
         }

@@ -367,10 +367,10 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 else describe(id, "Vision", "I can look through the ${if (core.glasses?.connected == true) "glasses" else "phone camera"}. What shall I look at?",
                     listOf(CcAction("vision.color", "What colour?"), CcAction("vision.describe", "Describe")))
             "reminders" -> {
-                val next = open.filter { it.due != null }.minByOrNull { it.due!! }
+                val next = open.filter { it.needsAlarm }.minByOrNull { it.due!! }
                 describe(id, "Reminders", when {
                     next != null -> "Next: ${next.title}, ${CcModel.when_(next.due!!).lowercase()}." + if (open.size > 1) " ${open.size} open in all." else ""
-                    open.isNotEmpty() -> "${open.size} open ${if (open.size == 1) "task" else "tasks"}, none with a time."
+                    open.isNotEmpty() -> "${open.size} open, sir. Check the list for outstanding items."
                     else -> "No reminders set. Say \"remind me in ten minutes to…\", or add one here."
                 }, listOf(CcAction("r.list", "Show all"), CcAction("r.add", "Add")))
             }
@@ -388,6 +388,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     if (core.pcConnected) listOf(CcAction("pc.screenshot", "Screenshot")) else emptyList())
             }
             "notifications" -> when {
+                core.prefs.notifyApps.isEmpty() -> describe(id, "Notifications", "Choose which apps to watch first, sir.",
+                    listOf(CcAction("notify.choose", "Choose apps")))
                 !NotificationCenter.hasAccess(this) -> describe(id, "Notifications",
                     "I need notification access to watch WhatsApp, Gmail, Outlook and Calendar. Nothing leaves the phone.",
                     listOf(CcAction("notify.grant", "Grant access"), CcAction("notify.restricted", "Blocked?")))
@@ -425,7 +427,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 val rid = core.reminders.add(parts.getOrElse(1) { "Appointment" }, at, "reminder")
                 ReminderAlarms.schedule(this, rid, at)
                 val text = "I'll remind you at ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(at))}" +
-                    if (ReminderAlarms.exact(this)) ", sir." else ", give or take ten minutes."
+                    if (ReminderAlarms.exact(this)) ", sir." else ", timing may vary."
                 core.assistant.local("Reminder", text, speakable(text), "reminders"); if (speakable(text)) core.say(text)
                 refresh()
             }
@@ -436,6 +438,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id == "n.list" -> { core.assistant.stop(); openTab("notifications") }
             id.startsWith("n.read:") -> { NotificationCenter.markRead(listOf(id.removePrefix("n.read:"))); core.assistant.stop() }
             id.startsWith("n.reply:") -> replyTo(id.removePrefix("n.reply:"))
+            id == "notify.choose" -> openTab("notifyApps")
             id == "notify.grant" -> notificationOnboarding()
             id == "notify.restricted" -> openAppInfo()
             id == "notify.on" -> { core.prefs.watchNotifications = true; core.assistant.stop(); refresh() }
@@ -446,6 +449,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         val p = JarvisCore.prefs
         if (page == "notifyApps") {
             p.notifyApps = if (on) p.notifyApps + id else p.notifyApps - id
+            NotificationCenter.preferencesChanged()
             refresh(); return
         }
         when (id) {
@@ -454,7 +458,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             }
             "vision" -> p.visionAllowed = on
             "voice" -> { p.speakReplies = on; if (!on) JarvisCore.speech.stopSpeaking() }
-            "notes" -> { p.watchNotifications = on; if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
+            "notes" -> { p.watchNotifications = on; NotificationCenter.preferencesChanged(); if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
             "english" -> p.alwaysEnglish = on
             "alerts" -> p.proactiveAlerts = on
             "quiet" -> p.quietHoursOn = on
@@ -520,7 +524,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     private fun notificationOnboarding() {
         AlertDialog.Builder(this, DIALOG).setTitle("Notification access")
             .setMessage("JARVIS reads notifications only from the apps you select (WhatsApp, Gmail, Outlook, Google Calendar). " +
-                "They are stored on this phone only, codes are hidden, and nothing is sent to the PC or any AI.\n\n" +
+                "Selected messages are stored locally. Detected codes are skipped. Detection is imperfect. No notification content goes to AI or the PC.\n\n" +
                 "1. Tap Open settings and switch JARVIS on.\n" +
                 "2. If the switch is greyed out (\"restricted setting\"), tap App info, then ⋮ → Allow restricted settings, and try again.")
             .setPositiveButton("Open settings") { _, _ -> runCatching { startActivity(NotificationCenter.accessIntent(this)) }
@@ -540,35 +544,36 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         bg.execute {
             val item = NotificationCenter.repo.get(itemId)
             main.post {
-                if (item == null || !NotificationCenter.canReply(item)) {
+                val binding = item?.let { NotificationCenter.ticket(it) }
+                if (item == null || binding == null) {
                     JarvisCore.assistant.failed("${item?.app ?: "The app"} no longer offers a reply for this message. Reply in the app itself.")
                     return@post
                 }
                 val field = EditText(this).apply {
-                    hint = "Reply to ${item.sender ?: item.app}"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                    hint = "Write your reply"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; setPadding(48, 32, 48, 32)
                 }
-                AlertDialog.Builder(this, DIALOG).setTitle("Reply to ${item.sender ?: item.app}")
+                AlertDialog.Builder(this, DIALOG).setTitle(item.destination())
                     .setMessage(if (item.sensitive) "(message hidden)" else item.text.take(300))
                     .setView(field)
-                    .setPositiveButton("Next") { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() }?.let { confirmReply(item, it) } }
+                    .setPositiveButton("Next") { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() }?.let { confirmReply(item, it, binding) } }
                     .setNegativeButton("Cancel", null).show()
             }
         }
     }
 
-    private fun confirmReply(item: NotificationItem, text: String) {
+    private fun confirmReply(item: NotificationItem, text: String, binding: Any) {
         AlertDialog.Builder(this, DIALOG).setTitle("Send this reply?")
-            .setMessage("To: ${item.sender ?: item.app} (${item.app})\n\n\"$text\"")
+            .setMessage("${item.app}\n${item.destination()}\n\n\"$text\"")
             .setPositiveButton("Send") { _, _ ->
-                JarvisCore.assistant.working("notifications", "Reply to ${item.sender ?: item.app}")
-                if (!NotificationCenter.sendReply(this, item, text)) {
+                JarvisCore.assistant.working("notifications", "Reply in ${item.conversation ?: item.title}")
+                if (!NotificationCenter.sendReply(this, item, text, binding)) {
                     JarvisCore.assistant.failed("${item.app} no longer accepts a reply from this notification. Nothing was sent.")
                     return@setPositiveButton
                 }
                 NotificationCenter.markRead(listOf(item.id))
-                ReplyTracker.expect(item.pkg, text) { shown ->
-                    val msg = if (shown) "${item.app} shows your reply to ${item.sender ?: "them"}, sir."
+                ReplyTracker.expect(item, text) { shown ->
+                    val msg = if (shown) "${item.app} shows your reply in ${item.conversation ?: item.title}, sir."
                     else "I handed the reply to ${item.app}, but it hasn't confirmed it. Worth a glance in the app."
                     if (shown) JarvisCore.assistant.local("Reply", msg, speakable(msg), "notifications")
                     else JarvisCore.assistant.failed(msg)
@@ -609,7 +614,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             ReminderAlarms.schedule(this, id, at)
             if (Build.VERSION.SDK_INT >= 33) ensure(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}
         }
-        toast(if (at == null) "Task added." else "Reminder set for ${CcModel.when_(at).lowercase()}" + if (ReminderAlarms.exact(this)) "." else " (may be up to 10 min late).")
+        toast(if (at == null) "Task added." else if (!ReminderAlarms.canPost(this)) "Saved. Enable phone notifications for alerts." else "Reminder set for ${CcModel.when_(at).lowercase()}" + if (ReminderAlarms.exact(this)) "." else " (timing may vary).")
         JarvisCore.dataChanged()
     }
 

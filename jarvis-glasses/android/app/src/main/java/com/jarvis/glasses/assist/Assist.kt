@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.store.LocalDb
+import com.jarvis.glasses.store.AlertPolicy
 import com.jarvis.glasses.ui.CommandCenterActivity
 
 /** Upcoming events from the Android Calendar Provider (all calendars synced to the phone). Read-only. */
@@ -45,7 +46,10 @@ object CalendarSource {
     }
 }
 
-data class Reminder(val id: Long, val title: String, val due: Long?, val created: Long, val done: Boolean, val kind: String)
+data class Reminder(val id: Long, val title: String, val due: Long?, val created: Long, val done: Boolean, val kind: String,
+                    val posted: Boolean = false) {
+    val needsAlarm: Boolean get() = due != null && !posted && !done
+}
 
 /** Reminders and tasks in the local database; alarms are re-created from here after a reboot. */
 class ReminderStore(private val db: LocalDb) {
@@ -56,15 +60,18 @@ class ReminderStore(private val db: LocalDb) {
     fun get(id: Long): Reminder? = query("id = ?", arrayOf(id.toString())).firstOrNull()
     fun open(): List<Reminder> = query("done = 0", null)
     fun recentDone(limit: Int = 10): List<Reminder> = query("done = 1", null, "created DESC LIMIT $limit")
+    fun markPosted(id: Long) {
+        db.writableDatabase.update("reminders", ContentValues().apply { put("posted", 1) }, "id = ?", arrayOf(id.toString()))
+    }
     fun setDone(id: Long, done: Boolean = true) {
         db.writableDatabase.update("reminders", ContentValues().apply { put("done", if (done) 1 else 0) }, "id = ?", arrayOf(id.toString()))
     }
     fun delete(id: Long) { db.writableDatabase.delete("reminders", "id = ?", arrayOf(id.toString())) }
 
     private fun query(where: String, args: Array<String>?, order: String = "CASE WHEN due IS NULL THEN 1 ELSE 0 END, due, created"): List<Reminder> =
-        db.readableDatabase.query("reminders", arrayOf("id", "title", "due", "created", "done", "kind"), where, args, null, null, order).use { c ->
+        db.readableDatabase.query("reminders", arrayOf("id", "title", "due", "created", "done", "kind", "posted"), where, args, null, null, order).use { c ->
             val out = mutableListOf<Reminder>()
-            while (c.moveToNext()) out += Reminder(c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getLong(3), c.getInt(4) != 0, c.getString(5))
+            while (c.moveToNext()) out += Reminder(c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getLong(3), c.getInt(4) != 0, c.getString(5), c.getInt(6) != 0)
             out
         }
 }
@@ -90,8 +97,13 @@ object ReminderAlarms {
     fun schedule(c: Context, id: Long, at: Long, action: String = ACTION) {
         val am = c.getSystemService(AlarmManager::class.java) ?: return
         val p = pi(c, id, action)
-        if (exact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-        else am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, p)
+        if (exact(c)) {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+                return
+            } catch (_: SecurityException) { /* access changed while scheduling */ }
+        }
+        am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, p)
     }
 
     fun cancel(c: Context, id: Long, action: String = ACTION) {
@@ -103,6 +115,7 @@ object ReminderAlarms {
         JarvisCore.init(c)
         val now = System.currentTimeMillis()
         for (r in JarvisCore.reminders.open()) {
+            if (!r.needsAlarm) continue
             val due = r.due ?: continue
             schedule(c, r.id, maxOf(due, now + 5_000))
         }
@@ -127,17 +140,34 @@ object ReminderAlarms {
             NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
     }
 
-    fun post(c: Context, id: Int, title: String, text: String) {
+    fun canPost(c: Context): Boolean {
         ensureChannel(c)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val nm = c.getSystemService(NotificationManager::class.java) ?: return false
+        return (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c,
+            Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            nm.areNotificationsEnabled() && (nm.getNotificationChannel(CHANNEL)?.importance ?: 0) > 0
+    }
+
+    fun audible(): Boolean {
+        val p = JarvisCore.prefs
+        val now = java.time.LocalTime.now()
+        return AlertPolicy.shouldAnnounce(p.proactiveAlerts, p.quietHoursOn, now.hour * 60 + now.minute,
+            p.quietStart, p.quietEnd, false)
+    }
+
+    fun post(c: Context, id: Int, title: String, text: String): Boolean {
+        if (!canPost(c)) return false
         val open = PendingIntent.getActivity(c, 0, Intent(c, CommandCenterActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        c.getSystemService(NotificationManager::class.java)?.notify("reminder", id, NotificationCompat.Builder(c, CHANNEL)
+        val nm = c.getSystemService(NotificationManager::class.java) ?: return false
+        return runCatching {
+            nm.notify("reminder", id, NotificationCompat.Builder(c, CHANNEL)
+            .setSilent(!audible())
             .setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open).setAutoCancel(true).build())
+        }.isSuccess
     }
 }
 
@@ -148,11 +178,14 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ReminderAlarms.ACTION -> {
                 val r = JarvisCore.reminders.get(intent.getLongExtra("id", 0)) ?: return
-                if (r.done) return
-                ReminderAlarms.post(c, r.id.toInt(), "Reminder", r.title)
+                if (!r.needsAlarm) return
+                if (ReminderAlarms.post(c, r.id.toInt(), "Reminder", r.title)) {
+                    JarvisCore.reminders.markPosted(r.id)
+                }
                 JarvisCore.reminderFired(r)
             }
             ReminderAlarms.ACTION_BRIEFING -> {
+                if (!JarvisCore.prefs.briefingOn) return
                 ReminderAlarms.post(c, 0, "Your briefing", "Open JARVIS to hear today's briefing.")
                 ReminderAlarms.scheduleBriefing(c)
             }

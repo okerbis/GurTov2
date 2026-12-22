@@ -55,6 +55,7 @@ object RawNotifications {
             bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             subText = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
             conversationTitle = style?.conversationTitle?.toString() ?: e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
+            groupChat = style?.isGroupConversation == true,
             messages = messages,
             textLines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty(),
             hasReplyAction = replyAction(n) != null,
@@ -79,7 +80,21 @@ object RawNotifications {
 object NotificationCenter {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private val replyActions = ConcurrentHashMap<String, Notification.Action>()
+    private class Binding(val action: Notification.Action, val ids: Set<String>, val pkg: String)
+    private val replyActions = ConcurrentHashMap<String, Binding>()
+
+    private fun bind(raw: RawNotification, n: Notification) {
+        replyActions.remove(raw.key)
+        val action = RawNotifications.replyAction(n) ?: return
+        val items = NotificationParser.parse(raw)
+        if (items.any { it.sensitive }) return
+        val ids = items.filter { it.destination() != null }.map { it.id }.toSet()
+        if (ids.isNotEmpty()) replyActions[raw.key] = Binding(action, ids, raw.pkg)
+    }
+
+    fun preferencesChanged() {
+        replyActions.entries.removeIf { !enabled() || it.value.pkg !in JarvisCore.prefs.notifyApps }
+    }
     private lateinit var hub: NotificationHub
     lateinit var repo: NotificationRepo
         private set
@@ -108,11 +123,11 @@ object NotificationCenter {
         if (!enabled()) { main.post { JarvisCore.notificationsChanged(emptyList()) }; return }
         val apps = JarvisCore.prefs.notifyApps
         val mine = active.filter { it.packageName in apps }
-        mine.forEach { sbn -> RawNotifications.replyAction(sbn.notification)?.let { replyActions[sbn.key] = it } }
-        val raws = mine.map { RawNotifications.from(it) }
+        replyActions.clear()
+        val raws = mine.map { sbn -> RawNotifications.from(sbn).also { bind(it, sbn.notification) } }
         worker.execute {
             hub.reconcile(mine.map { it.key }.toSet())
-            raws.forEach { hub.onPosted(it, apps) }   // catch up on what arrived while the listener was off
+            if (enabled()) raws.forEach { hub.onPosted(it, JarvisCore.prefs.notifyApps) }   // catch up on what arrived while the listener was off
             hub.purge()
             main.post { JarvisCore.notificationsChanged(emptyList()) }
         }
@@ -124,10 +139,11 @@ object NotificationCenter {
         if (!enabled()) return
         val apps = JarvisCore.prefs.notifyApps
         if (sbn.packageName !in apps) return
-        RawNotifications.replyAction(sbn.notification)?.let { replyActions[sbn.key] = it } ?: replyActions.remove(sbn.key)
         val raw = RawNotifications.from(sbn)
+        bind(raw, sbn.notification)
         worker.execute {
-            val r = hub.onPosted(raw, apps)
+            if (!enabled()) return@execute
+            val r = hub.onPosted(raw, JarvisCore.prefs.notifyApps)
             main.post {
                 ReplyTracker.observe(r.ownMessages)
                 if (r.newItems.isNotEmpty()) JarvisCore.notificationsChanged(r.newItems)
@@ -141,7 +157,13 @@ object NotificationCenter {
         worker.execute { if (hub.onRemoved(sbn.key) > 0) main.post { JarvisCore.notificationsChanged(emptyList()) } }
     }
 
-    fun canReply(item: NotificationItem) = item.replyable && !item.dismissed && replyActions.containsKey(item.key)
+    fun ticket(item: NotificationItem): Any? {
+        if (!listenerConnected || !enabled() || item.pkg !in JarvisCore.prefs.notifyApps ||
+            item.destination() == null) return null
+        return replyActions[item.key]?.takeIf { it.pkg == item.pkg && item.id in it.ids }
+    }
+
+    fun canReply(item: NotificationItem) = ticket(item) != null
 
     /** Reads on the worker thread; [done] runs on the main thread. */
     fun <T> read(block: (NotificationRepo) -> T, done: (T) -> Unit) { worker.execute { val v = block(repo); main.post { done(v) } } }
@@ -150,14 +172,18 @@ object NotificationCenter {
 
     fun applyRetention(days: Int) = worker.execute { hub.retentionDays = days; hub.purge(); main.post { JarvisCore.notificationsChanged(emptyList()) } }
 
-    fun deleteHistory() = worker.execute { repo.deleteAll(); main.post { JarvisCore.notificationsChanged(emptyList()) } }
+    fun deleteHistory() {
+        replyActions.clear()
+        worker.execute { repo.deleteAll(); main.post { JarvisCore.notificationsChanged(emptyList()) } }
+    }
 
     /**
      * Sends [text] through the notification's own reply action. Call only after the user confirmed the exact text.
      * Returns false when Android no longer offers the action (the notification was dismissed or updated without one).
      */
-    fun sendReply(c: Context, item: NotificationItem, text: String): Boolean {
-        val action = replyActions[item.key] ?: return false
+    fun sendReply(c: Context, item: NotificationItem, text: String, approved: Any): Boolean {
+        if (!hasAccess(c) || ticket(item) !== approved || approved !is Binding) return false
+        val action = approved.action
         val inputs = action.remoteInputs?.filter { it.allowFreeFormInput }?.toTypedArray() ?: return false
         if (inputs.isEmpty()) return false
         val results = Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
@@ -173,19 +199,19 @@ object NotificationCenter {
  * user's own message in it (WhatsApp does this). Otherwise the result stays "handed to the app".
  */
 object ReplyTracker {
-    private data class Pending(val text: String, val pkg: String, val done: (Boolean) -> Unit)
+    private data class Pending(val text: String, val item: NotificationItem, val done: (Boolean) -> Unit)
     private val pending = mutableListOf<Pending>()
     private val main = Handler(Looper.getMainLooper())
 
-    fun expect(pkg: String, text: String, timeoutMs: Long = 8_000, done: (Boolean) -> Unit) {
-        val p = Pending(text.trim(), pkg, done)
+    fun expect(item: NotificationItem, text: String, timeoutMs: Long = 8_000, done: (Boolean) -> Unit) {
+        val p = Pending(text.trim(), item, done)
         pending += p
         main.postDelayed({ if (pending.remove(p)) done(false) }, timeoutMs)
     }
 
     fun observe(own: List<NotificationItem>) {
         if (own.isEmpty() || pending.isEmpty()) return
-        val hit = pending.filter { p -> own.any { it.pkg == p.pkg && it.text.trim() == p.text } }
+        val hit = pending.filter { p -> own.any { p.item.matchesEcho(it, p.text) } }
         hit.forEach { pending.remove(it); it.done(true) }
     }
 }
