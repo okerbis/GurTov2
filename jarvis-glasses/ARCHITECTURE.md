@@ -66,11 +66,17 @@ Risk per action: SAFE (run), SENSITIVE (ask; may be auto-approved in config), DE
 Confirmations are per device, expire to "no" after 60 s, and are audited without
 typed text or keys (`audit.log`, JSON lines). The phone shows a dialog and also accepts spoken "כן"/"לא" (resolved only when exactly
 one confirmation is pending for that device).
+A multi-step plan (`planner.py`) asks once (`plan.run`, SENSITIVE): `authorize_plan` refuses any DESTRUCTIVE,
+EXTERNAL or FORBIDDEN step, and the resulting `PlanGrant` lets each listed action run once, within 5 minutes,
+for that plan only (audited as `plan-approved`).
 
 ## AI router (`ai/`)
 * Providers: `ollama` (LOCAL only when the URL is loopback/private/Tailscale **and** the model is not a
   `-cloud`/`:cloud` model), `gemini` (FREE only with `free_tier_attested`, an allow-listed model, and
-  rpm/rpd caps), anything else → `PaidApiProvider` (always blocked).
+  rpm/rpd caps), `claude-code` (FREE only with `subscription_attested`; runs the user's own signed-in Claude Code
+  CLI without API-key variables, checks `claude auth status` and the run's `apiKeySource`, see
+  docs/INTELLIGENCE.md), anything else → `PaidApiProvider` (always blocked).
+* Tasks: `chat` and `plan` (JSON plan from an allow-list, validated by `planner.parse_plan`); routes in config.
 * `CostPolicy` takes the stricter of computed and declared tier; only LOCAL and FREE are allowed.
 * `GuardedHttp` refuses known paid API hosts and any host not explicitly approved for an allowed provider.
 * `QuotaTracker` enforces our own per-minute/per-day caps (reset at Pacific midnight) and backs off on 429.
@@ -139,13 +145,29 @@ clock change. `CalendarSource` reads `CalendarContract.Instances` (READ_CALENDAR
 those plus waiting notifications (senders only) and link state. `store/Prefs` holds alert policy (quiet hours,
 priority contacts, proactive alerts) evaluated by `AlertPolicy`.
 
-## Persona (PC, Sprint 4)
-`utterance.reply_lang = "en-GB"` (optional) selects `CHAT_SYSTEM_EN_GB` in `agent.chat`; `is_serious` adds the
-no-humour rule. Intent handlers still answer in Hebrew. The phone speaks each reply with a Hebrew or UK English
-voice chosen by script (`SpeechIO.isHebrew`).
+### PC voice (Sprint 5, docs/VOICE.md)
+`voice/kokoro_tts.py` (Kokoro-82M ONNX, `bm_george`, en-GB) and `voice/speech_out.py` (`SpeechService`: one job
+per phone, newer `speak` replaces older, sentence streaming, LRU disk cache for stock phrases only). Protocol:
+`speak` / `speak_cancel` → `speech` frames (24 kHz s16le PCM, base64) → `speech_end`; never queued in the outbox.
+Phone: `voice/VoiceRouter.kt` picks PC or phone per line, holds phone TTS while PC audio plays, falls back once
+after 5 s without audio; `voice/AudioTrackSink.kt` streams to AudioTrack (assistant usage, or the SCO route).
+
+## Persona (PC, Sprint 4–5)
+The default reply language is British English (`[user] reply_language`, overridable per utterance with
+`reply_lang`). Every fixed reply, error and confirmation has en-GB text (`persona.py` PHRASES, `message_en`,
+`Pending.summary`); `chat_system` adds the no-humour rule for serious topics (`is_serious`).
+
+## Conversation and planning (PC, Sprint 5, docs/INTELLIGENCE.md)
+`Agent.utterance`: deterministic plan split → phrase intent → model plan (only if 2+ command verbs and a model is
+configured) → chat. Commands and chat share a 12-turn history that resets after 15 minutes. Memory Vault facts
+are attached for local models only (`personal_data=True`, retried without them on `AI_NO_PROVIDER`).
+
+## Notification triage (Android, Sprint 5)
+`notify/Triage.kt`: fixed rules rank new items URGENT/HIGH/NORMAL/LOW; only priority contacts break quiet hours;
+LOW (group chatter, promotional mail) is counted, not announced; text addressing JARVIS is flagged, never run.
 
 ## Error model
-`JarvisError(code, message, message_he, action, retryable)` on the PC; the phone speaks `message_he`
-and logs `code` + `action`. Common codes: AI_PAID_BLOCKED, AI_EGRESS_BLOCKED, AI_NO_PROVIDER, AI_MODEL_MISSING,
+`JarvisError(code, message, message_he, action, retryable)` on the PC; error messages carry `message_en`, and the
+phone shows the English or Hebrew text by its language setting and logs `code` + `action`. Common codes: AI_PAID_BLOCKED, AI_EGRESS_BLOCKED, AI_NO_PROVIDER, AI_MODEL_MISSING,
 AI_MISSING_KEY, AUTH_FAILED, PAIRING_FAILED, CONFIRMATION_REJECTED / _EXPIRED, PERMISSION_DENIED,
 HW_NOT_CONNECTED, HW_CAPABILITY_UNAVAILABLE, IMG_INVALID, DESKTOP_NO_SUCH_MONITOR, PROTO_*.

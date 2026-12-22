@@ -1,5 +1,30 @@
 # Test report
 
+## 2026-12-22 · Sprint 5 (0.3.0): George voice, English replies, notification access, intelligence
+
+Linux container (4-core Xeon 2.3 GHz, Python 3.13, JDK 21, Android SDK 35). Nothing below ran on the user's PC,
+phone or glasses.
+
+| Check | Result |
+|---|---|
+| Python `pytest -q tests/` with `JARVIS_KOKORO_DIR` (real Kokoro fp16 model) | **318 passed**, 0 skipped (without the model: 317 passed, 1 skipped) |
+| New Python tests | `test_pc_voice.py` 14 (synthesis, streaming, cancel/replace, cache, Hebrew refusal, protocol), `test_british_persona.py`, `test_intelligence.py` 32 (planner split/validation, one-confirmation plans, partial-failure reporting, rejected plans, model plans, shared history + 15-min reset, memory only for local models, every Claude Code guard against a fake CLI) |
+| `python -m jarvis simulate` | passed |
+| `tools/fetch_kokoro.py --variant fp16` | both files present, SHA-256 verified |
+| `tools/tts_benchmark.py` (bm_george, en-gb) | fp32 load 1.31 s / first 0.82 s / RTF 0.217 · **fp16 1.00 / 0.71 / 0.189** · int8 0.67 / 0.81 / 0.220 |
+| Android `:app:testDebugUnitTest` (incl. `PythonContractTest` with the speech round trip) | **98 passed**, 0 failed (new: `VoiceRouterTest` 15, `TriageTest` 9) |
+| Android `:app:lintDebug` | **0 errors**, 35 warnings (same accepted classes) |
+| `:app:testStagingUnitTest` | passed |
+| `:app:assembleStaging` | `com.jarvis.glasses.test` 0.3.0-test, versionCode 5, "JARVIS Test", no notification listener, apksigner OK (this container's debug key), SHA-256 `39b2f591b38d207141c6dab6dd0bc0dda98d2f18843e5134c5546eec5ff92edd` |
+| `:app:assembleFull` | `com.jarvis.glasses.full` 0.3.0-full, versionCode 5, "JARVIS Full", listener present, apksigner OK (this container's debug key), SHA-256 `2d98f74c2008856fd67e932659b15cec3046d8af8f555c616eceb65edfcd429d` |
+| `android/cc-dev/render-check.js` | **ALL PASSED** (approved UI unchanged; only settings rows added from Kotlin) |
+| `ruff --select F,E9` on files changed this sprint | clean (one pre-existing unused variable left in `test_memory_voice_intents.py`) |
+| CI workflow YAML (`.github/workflows/jarvis-android.yml`) | parses; adds the full build with package, listener and absent-permission checks |
+
+Not run here: Windows (`VOICE_SETUP.cmd`, kokoro-onnx on Windows, CPU timings), the real Claude Code CLI (only
+`claude auth status`, which makes no model call), Ollama, playback on the phone, Bluetooth, `adb install`, Play
+Protect behaviour, real notifications.
+
 ## 2026-12-22 · JARVIS Test 0.2.2-test
 
 Play Protect blocked installation of 0.2.1-test on the phone. Keep protection enabled.

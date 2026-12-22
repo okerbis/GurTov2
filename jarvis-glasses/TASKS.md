@@ -20,13 +20,18 @@
 | U-15 | Allow calendar access; optionally allow exact alarms; install an English (UK) TTS voice | assistant, reminders, voice |
 | U-16 | Run the updated PC agent from this branch (for the Memory page and English replies) | `memory.list`, persona |
 | U-17 | Done: merged (fast-forward) into `codex/jarvis-windows-validation`, CI passed | branch policy |
+| U-18 | On the PC: pull the branch, run `VOICE_SETUP.cmd`, restart `python -m jarvis serve`; share `voice-benchmark.txt` privately | George voice + CPU benchmark |
+| U-19 | Keep JARVIS Test 0.2.2. Install **JARVIS Full** with `adb install` (docs/NOTIFICATION_ACCESS.md), pair it, then grant notification access and pick apps | notification access without Play Protect blocks |
+| U-20 | In JARVIS Full: Settings → "Speak a test line"; check George plays on the phone and through Bluetooth; try PC off → phone voice | voice validation |
+| U-21 | Optional AI: install Ollama + a local model, **or** Claude Code signed in with your subscription, extra usage off, then `enabled`/`subscription_attested` in jarvis.toml (docs/INTELLIGENCE.md); run `python -m jarvis status` | real conversation |
+| U-22 | Add priority contacts in Settings; check that triage announces them and stays quiet for group chatter | notification triage |
 
 ## Agent backlog (priority order)
-1. Triage the first phone run (U-13…U-16), then promote verified items in PROJECT_STATE.md.
-   Sprint follow-ups: English text for the PC's fixed intent replies when `reply_lang` is en-GB · Kokoro
-   `bm_george` on the PC (Apache-2.0 model, local, free) synthesising WAV that the phone plays, with the phone
-   voice as fallback · notification context for AI only through `SensitiveFilter.forAi` and local-only routing ·
-   optional Gmail OAuth (`docs/GMAIL_OAUTH.md`) · CI job for the staging APK with a stable signing key.
+1. Triage the phone and PC runs of 0.3.0 (U-18…U-22), then promote verified items in PROJECT_STATE.md.
+   Follow-ups: English prompts in the hardware check (`core/HardwareValidation.kt`) · notification context for AI
+   only through `SensitiveFilter.forAi` and local-only routing · optional Gmail OAuth (`docs/GMAIL_OAUTH.md`) ·
+   stable personal signing key for JARVIS Full updates (`JARVIS_KEYSTORE`, not in Git) · PC-side Hebrew voice if
+   ever wanted (Kokoro has none).
 2. Hardware validation run with the real glasses (HARDWARE_VALIDATION.md); fix the LensMoo path or, if the unit
    is TuneBuds/AB Mate, implement that family from CyanBridge main (AB Mate 0xE1/0xE3 photo path).
 3. Route TTS/mic through the glasses (HFP/SCO) once validated; make it the default when it works.
@@ -41,4 +46,6 @@ AI router + zero-cost enforcement · vision/colour/matching/CVD · memory · Heb
 mock, LensMoo port (Python + Kotlin) · secure server, pairing, gates, reconnect · desktop control layer ·
 Android app · Windows audit + report · hardware validation suite · smoke test · example config · STT benchmark
 notebook · continuity docs · Command Center (staging APK) · Notification Hub · reminders/calendar/briefing ·
-Memory Vault listing · British English persona.
+Memory Vault listing · British English persona · Sprint 5: George voice (Kokoro on the PC, streamed), one-voice
+arbitration and fallback, English replies everywhere, JARVIS Full ADB build, plan splitter and model plans, shared
+conversation context, local-only memory retrieval, Claude Code subscription provider, notification triage.

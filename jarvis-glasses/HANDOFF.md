@@ -1,8 +1,74 @@
 # Handoff
 
 Last update: 2026-12-22 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
-`claude/happy-cannon-oelf0x` (Sprints 1–4, see below). No pull request.
+`claude/happy-cannon-oelf0x` (Sprints 1–5, see below). No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
+
+## 2026-12-22 · Sprint 5 · 0.3.0: George voice, British English, notification access, intelligence (Claude Code)
+
+Branch `claude/happy-cannon-oelf0x`, merged into `codex/jarvis-windows-validation`. Commits: `4de8e59` PC George voice
++ English replies · `eaf0509` Android voice arbitration + fallback · `be64a4f` JARVIS Full build, CI, notification
+guide · the intelligence/docs commit after it (see `git log`). No pull request.
+
+**Starting point (user-verified):** JARVIS Test 0.2.2 on the Z Flip 5; approved UI; Windows pairing; Hebrew speech
+input. Problem: replies in Hebrew with a female Android voice; the earlier full APK was blocked by Play Protect.
+
+### What changed (tested in the container, **unverified on the PC/phone**)
+* **George voice** (docs/VOICE.md): `jarvis/voice/kokoro_tts.py` + `speech_out.py` synthesise `bm_george` on the PC
+  and stream 24 kHz PCM per sentence (`speak` → `speech` … → `speech_end`). Phone: `voice/VoiceRouter.kt`,
+  `AudioTrackSink.kt`, `VoicePick.kt`. One voice per line, phone TTS held while PC audio plays, fallback to the
+  phone's English voice after 5 s without audio (switchable), stock phrases cached on the PC, personal lines never.
+  Setup: `VOICE_SETUP.cmd` (project `.venv` only; model SHA-256 checked). Benchmark: `tools/tts_benchmark.py`.
+* **British English**: `reply_language = "en-GB"` default; every PC phrase, error (`message_en`) and confirmation
+  (`summary`) has English; phone local lines, reminders and announcements in English; app names in English
+  (`DISPLAY_EN`); time/date intents; English phrasings for commands. Hebrew input still understood. No sarcasm in
+  serious/medical/urgent topics (`is_serious`). Remaining Hebrew: hardware-check prompts.
+* **Notification access** (docs/NOTIFICATION_ACCESS.md): new build type `full` = `com.jarvis.glasses.full`
+  "JARVIS Full" with the listener, installed by ADB. Play Protect stays on; nothing hidden. Staging keeps no
+  listener. CI builds both and checks the manifests. KDE Connect evaluated, not adopted. Appeal path documented.
+* **Intelligence** (docs/INTELLIGENCE.md): answer to "real LLM?": phrase rules first, model only when configured.
+  New `planner.py` (deterministic split + validated JSON model plans), one confirmation per plan
+  (`ConfirmationGate.authorize_plan`, `PlanGrant`), honest partial results; shared 12-turn history with 15-minute
+  reset; Memory Vault retrieval only for local models; `claude-code` provider (your own Claude Code sign-in, opt-in,
+  API keys stripped, sign-in and `apiKeySource` verified, attestation, caps); `python -m jarvis ask`; `status`
+  checks the Claude sign-in without a model call. Phone: `notify/Triage.kt` ranks notifications with fixed rules;
+  text addressing JARVIS is flagged and never executed.
+
+### Install and try
+1. **PC**: `git pull` this branch → `VOICE_SETUP.cmd` → `.venv\Scripts\python.exe -m jarvis serve`. The log shows
+   `PC voice: kokoro bm_george ready`. Share `voice-benchmark.txt` privately.
+2. **Phone, keep JARVIS Test 0.2.2.** Install **JARVIS-Full-0.3.0.apk** with `adb install` (USB or wireless
+   debugging; steps in docs/NOTIFICATION_ACCESS.md). It installs beside Test; pair it from Settings → Advanced tools.
+   Do **not** install JARVIS-Test-0.3.0 over 0.2.2: it is signed with this container's key and Android will refuse;
+   only uninstalling 0.2.2 would allow it.
+3. JARVIS Full → Settings → "Speak a test line" (George), then grant notification access and choose apps.
+4. Optional AI: Ollama, or Claude Code with your subscription (docs/INTELLIGENCE.md), then
+   `python -m jarvis status` and `python -m jarvis ask "Good evening"`.
+
+### Commands used here
+```
+cd jarvis-glasses && python -m pytest -q tests/                     # + JARVIS_KOKORO_DIR=<model dir> for the real model
+python -m jarvis simulate
+cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleStaging :app:assembleFull :app:testStagingUnitTest
+NODE_PATH=$(npm root -g) node cc-dev/render-check.js <out dir>
+```
+
+### Results
+Python 318 passed with the real Kokoro model (317 + 1 skipped without it); simulation passed; Android 98 JVM tests
+passed, lint 0 errors; both APKs built and signature-verified (digests in TEST_REPORT.md); render check passed.
+
+### Known issues / blockers
+* Nothing ran on Windows or the phone in this sprint: kokoro-onnx on Windows, CPU timings, playback, Bluetooth,
+  `adb install` against Play Protect, the real Claude Code CLI on Windows, Ollama, and triage on real
+  notifications are all **unverified**.
+* JARVIS Full updates need the same signing key: a build from another machine means uninstall/reinstall (and
+  re-pairing) unless a personal keystore is set (`JARVIS_KEYSTORE`…, kept out of Git).
+* Without Ollama or the Claude provider enabled, chat still answers "no language model on the PC".
+* Hardware-check prompts are still Hebrew.
+
+### Next actions
+User: U-18…U-22 in TASKS.md. Agent: triage those results, promote verified rows in PROJECT_STATE.md, then the
+backlog in TASKS.md.
 
 ## 2026-12-22 · JARVIS Test 0.2.2-test
 

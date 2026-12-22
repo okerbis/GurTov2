@@ -11,8 +11,10 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 246 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and corrected simulation passed |
-| Android app (Kotlin) | original app pairing, status and Chrome launch confirmed by user. Separate JARVIS Test 0.2.1-test pending phone validation |
+| PC agent (Python) | implemented; 318 tests pass in the container (incl. the real Kokoro voice model); simulation passes; Windows read-only checks, test-window placement and corrected simulation passed |
+| Android app (Kotlin) | JARVIS Test 0.2.2 installed and paired on the Z Flip 5 (user-confirmed: UI, pairing, Hebrew speech input). 0.3.0 (George voice, English replies, triage) and JARVIS Full (notification access, ADB install) are **unverified on the phone** |
+| Voice | George (Kokoro `bm_george`) on the PC, streamed to the phone: [docs/VOICE.md](docs/VOICE.md) |
+| Intelligence | phrase rules + plan splitter (no model); optional local Ollama or your own Claude subscription: [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md) |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
 
@@ -82,13 +84,17 @@ If an older Test build has a conflicting signature, preserve its data before con
 Keep pairing codes private.
 
 Install the staging APK (local build: `cd android && ./gradlew :app:assembleStaging`).
+Notification access lives in the separate **JARVIS Full** build, installed over USB/Wi-Fi debugging with
+`adb install`: see [docs/NOTIFICATION_ACCESS.md](docs/NOTIFICATION_ACCESS.md).
+
+For George's voice run `VOICE_SETUP.cmd` once on the PC ([docs/VOICE.md](docs/VOICE.md)).
 Open JARVIS Test → Settings → Advanced tools, tap **סריקת קוד צימוד** and scan the QR code. Then try "מה הצבע?" (uses the phone camera until the glasses
 are connected).
 
 ### Try everything without hardware
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                 # 236 tests
+python -m pytest -q                 # 318 tests
 python -m jarvis simulate           # full stack: mock glasses + simulated phone + server
 cd android && ./gradlew :app:testDebugUnitTest
 ```
@@ -99,7 +105,8 @@ cd android && ./gradlew :app:testDebugUnitTest
 | `python -m jarvis serve [--pair]` | start the PC agent (TLS on 8765, local viewer on 8766) |
 | `python -m jarvis pair` | how to show a new pairing QR |
 | `python -m jarvis devices [revoke <id>]` | list or revoke paired phones |
-| `python -m jarvis status` | AI providers, cost tiers, quotas, Ollama models |
+| `python -m jarvis status` | AI providers, cost tiers, quotas, Ollama models, Claude Code sign-in (no model call) |
+| `python -m jarvis ask "…"` | one question through the configured free/local AI route |
 | `python -m jarvis hardware [report.json]` | glasses validation result (capability evidence) |
 | `python -m jarvis simulate` | end-to-end simulation |
 
@@ -109,14 +116,16 @@ jarvis/            PC agent: ai/ (router, cost policy, quota), vision/, memory/,
                    desktop/, security/, server/, agent.py, intents.py, runtime.py
 android/           Kotlin app (see android/README.md)
 tests/             pytest suite          testdata/  golden vectors shared with the Android tests
-tools/             windows_audit.ps1, audit_report.py, windows_smoke_test.py, gen_golden.py, contract_server.py
+tools/             windows_audit.ps1, audit_report.py, windows_smoke_test.py, gen_golden.py, contract_server.py,
+                   fetch_kokoro.py, tts_benchmark.py
 config/            jarvis.example.toml   colab/  temporary STT benchmark notebook
 ```
 
 ## Documents
 [ARCHITECTURE](ARCHITECTURE.md) · [DECISIONS](DECISIONS.md) · [TASKS](TASKS.md) ·
 [HARDWARE_VALIDATION](HARDWARE_VALIDATION.md) · [TEST_REPORT](TEST_REPORT.md) · [HANDOFF](HANDOFF.md) ·
-[AGENTS](AGENTS.md) (rules for every AI agent) · [CLAUDE](CLAUDE.md)
+[AGENTS](AGENTS.md) (rules for every AI agent) · [CLAUDE](CLAUDE.md) · [VOICE](docs/VOICE.md) ·
+[INTELLIGENCE](docs/INTELLIGENCE.md) · [NOTIFICATION_ACCESS](docs/NOTIFICATION_ACCESS.md)
 
 ## Licences
 Own code: Apache-2.0. The LensMoo protocol port derives from CyanBridge (Apache-2.0); see `android/NOTICE`

@@ -6,6 +6,28 @@ Updated 2026-12-22. Deadline 2026-12-26. Branches `codex/jarvis-windows-validati
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
 
+## 2026-12-22 · Sprint 5 · 0.3.0 (claude/happy-cannon-oelf0x)
+
+User-verified on the Z Flip 5 before this sprint: JARVIS Test 0.2.2 installed, approved Command Center UI, Windows
+pairing, Hebrew speech input. Reported problem: replies in Hebrew with a female Android voice. Everything below is
+**Implemented + Tested in the container, Unverified on the PC/phone** unless stated.
+
+| Capability | Implemented | Tested | Verified on device | Notes |
+|---|---|---|---|---|
+| George voice: Kokoro `bm_george` on the PC, streamed PCM to the phone | yes | yes (real model; Kotlin router + contract round trip) | no | docs/VOICE.md; `VOICE_SETUP.cmd` |
+| One voice at a time, 5 s first-audio fallback, fallback switch, stock-phrase cache | yes | yes | no | Settings: "George voice from the PC", "Phone voice if the PC is unavailable", "Speak a test line" |
+| Phone fallback voice prefers an installed en-GB male voice | yes | no (needs a device) | no | `voice/VoicePick.kt` |
+| British English replies by default (PC intents, errors, confirmations; phone local lines, reminders, announcements) | yes | yes | no | Hebrew understood; `reply_language = "he"` restores Hebrew. Hardware-check prompts still Hebrew |
+| JARVIS Full (`com.jarvis.glasses.full`) with the notification listener, ADB install | yes | build + manifest checks | no | docs/NOTIFICATION_ACCESS.md; Play Protect outcome over ADB unverified |
+| JARVIS Test (staging) without the listener | yes | yes | 0.2.2 yes, 0.3.0 no | 0.3.0-test from this container cannot update the CI-signed 0.2.2 (different key) |
+| KDE Connect bridge | evaluated, not adopted | – | – | no documented Windows notification CLI |
+| Deterministic multi-step plans, one confirmation, honest partial results | yes | yes | no | `planner.py`, `plan.run` |
+| Model plans (JSON allow-list) | yes | yes (stub model) | no | needs Ollama or Claude subscription |
+| Conversation context (12 turns, 15-min reset, commands included) | yes | yes | no | |
+| Memory Vault retrieval for chat (local models only) | yes | yes | no | |
+| Claude Code subscription provider (opt-in, attested, verified sign-in, API keys stripped) | yes | yes (fake CLI) | no | docs/INTELLIGENCE.md; off by default |
+| Notification triage (urgent/priority/normal/low, injection flag) | yes | yes (JVM) | no | `notify/Triage.kt` |
+
 ## 2026-12-22 · JARVIS Test 0.2.2-test
 
 Play Protect blocked installation of 0.2.1-test on the phone. Keep protection enabled.

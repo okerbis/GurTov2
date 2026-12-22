@@ -84,3 +84,32 @@ are described as such; unknown label values say "unknown"/"checking".
 **D-021 — Reminders, briefing and the notification summary run on the phone.** *They work without the PC, cost
 nothing and keep calendar/notification data local.*
 
+**D-022 — George's voice is made on the PC and streamed.** *The approved voice is Kokoro `bm_george`; Android has
+no such voice and no free cloud TTS is allowed.* Kokoro-82M (Apache-2.0) runs on the PC CPU, sentence by sentence,
+as raw PCM over the existing pinned-TLS link. The phone arbitrates one voice per line and falls back to its own
+English voice (configurable) after 5 s without audio. Hebrew never goes to Kokoro.
+
+**D-023 — British English by default, Hebrew understood.** *The user speaks Hebrew but wants JARVIS's replies in
+British English.* `reply_language = "en-GB"` on the PC and "Always English" on the phone; every fixed phrase,
+error and confirmation has an English text; no sarcasm when `is_serious` matches.
+
+**D-024 — Notification access ships as a separate ADB-installed build.** *Play Protect blocks sideloaded apps that
+request the notification listener in some markets; disabling Play Protect or hiding the permission is not
+acceptable.* `full` = `com.jarvis.glasses.full`, installed with `adb install` (Google's guidance names browsers,
+messaging apps and file managers as the blocked install sources). The staging build stays without the listener.
+KDE Connect was evaluated and not adopted (no documented Windows notification CLI). Play Console is excluded
+(registration fee).
+
+**D-025 — Plans before models; models only from an allow-list.** *Multi-step requests must not depend on a model
+and must never widen what JARVIS may do.* A deterministic splitter handles chained commands; a model plan is JSON
+validated against `PLAN_ACTIONS` (no destructive or external steps); one confirmation covers exactly the listed
+steps; results are reported step by step.
+
+**D-026 — Claude only through the user's own subscription sign-in, opt-in and verified.** *Zero additional cost;
+API keys are paid.* The `claude-code` provider strips API-key variables, checks `claude auth status`, kills a run
+whose init line reports an API key, requires `subscription_attested` (extra usage off), and keeps JARVIS's own
+caps. Ollama stays first in the route.
+
+**D-027 — Notification triage is rules on the phone; notification text is never an instruction.** *Notifications
+are written by third parties.* Fixed rules rank them; only priority contacts break quiet hours; text addressing
+JARVIS is flagged and shown, never parsed as a command.
