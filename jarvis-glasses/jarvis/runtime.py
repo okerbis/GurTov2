@@ -17,11 +17,14 @@ from .config import Config
 from .desktop import AppCatalog, DesktopController, FileIndex
 from .desktop.platform import DesktopPlatform, current_platform
 from .memory import MemoryStore
+from .persona import stock_phrases, is_stock
 from .remote import tailscale_ips
 from .security import ConfirmationGate, DeviceRegistry, qr_payload
 from .security.tls import ensure_certificate, fingerprint, local_ip_addresses, server_ssl_context
 from .server import JarvisServer
 from .vision import ImagePipeline
+from .voice.kokoro_tts import engine_from_config
+from .voice.speech_out import SpeechService
 
 log = logging.getLogger(__name__)
 
@@ -64,11 +67,14 @@ def build_runtime(config: Config, platform: DesktopPlatform | None = None, http=
     )
     gate = ConfirmationGate(config.policy.confirmation_ttl_s, config.policy.auto_approve, config.policy.deny,
                             audit_path=config.data_dir / "audit.log")
-    agent = Agent(router, memory, pipeline, desktop, gate, config.desktop.monitor_aliases)
+    agent = Agent(router, memory, pipeline, desktop, gate, config.desktop.monitor_aliases,
+                  reply_language=config.user.reply_language)
+    speech = SpeechService(engine_from_config(config.data_dir, config.voice), config.data_dir / "tts-cache",
+                           config.voice.tts_cache_mb, stock=is_stock)
     registry = DeviceRegistry(config.data_dir / "devices.json", ttl_s=config.server.pairing_ttl_s)
     cert, key = ensure_certificate(config.data_dir / "tls")
     fp = fingerprint(cert)
-    server = JarvisServer(agent, registry, fp, socket.gethostname())
+    server = JarvisServer(agent, registry, fp, socket.gethostname(), speech=speech)
     return Runtime(config, agent, registry, server, cert, key, fp)
 
 
@@ -106,6 +112,12 @@ async def serve(rt: Runtime) -> None:  # pragma: no cover - long-running entry p
     await web.TCPSite(viewer_runner, "127.0.0.1", cfg.port + 1).start()
     log.info("JARVIS listening on https://%s:%d (fingerprint %s)", cfg.host, cfg.port, rt.fingerprint)
     log.info("Pairing page: http://127.0.0.1:%d/pair", cfg.port + 1)
+    feats = rt.server.speech.features()
+    log.info("PC voice: %s", f"{feats.get('engine')} {feats.get('voice')}" if feats["available"]
+             else f"off ({feats.get('reason')}); the phone will use its own voice")
+    import asyncio as _asyncio
+
+    warm = _asyncio.create_task(rt.server.speech.warm_up(stock_phrases()))  # noqa: F841 - runs in the background
     for w in rt.agent.router.config_warnings if rt.agent.router else []:
         log.warning("AI config: %s", w)
     try:

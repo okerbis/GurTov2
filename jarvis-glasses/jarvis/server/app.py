@@ -28,7 +28,9 @@ from .. import __version__
 from ..agent import Agent, Session
 from ..ai import ChatMessage, ChatRequest
 from ..errors import JarvisError
+from ..persona import is_english
 from ..security.pairing import DeviceRegistry
+from ..voice.speech_out import SpeechService
 
 log = logging.getLogger(__name__)
 
@@ -61,18 +63,33 @@ class Connection:
         self.outbox: list[dict] = []
         self.cache = ReplyCache()
         self.connected_at = 0.0
+        self.speech_task: asyncio.Task | None = None
+        self.speech_id = ""
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict, ephemeral: bool = False) -> None:
         msg = {"v": 1, **msg}
         ws = self.ws
         if ws is None or ws.closed:
+            if ephemeral:  # e.g. speech audio: useless once the moment has passed
+                return
             self.outbox.append(msg)
             del self.outbox[:-100]
             return
         try:
             await ws.send_json(msg)
         except (ConnectionError, RuntimeError):
-            self.outbox.append(msg)
+            if not ephemeral:
+                self.outbox.append(msg)
+
+    async def send_ephemeral(self, msg: dict) -> None:
+        await self.send(msg, ephemeral=True)
+
+    def cancel_speech(self, target: str = "") -> bool:
+        task = self.speech_task
+        if task is None or task.done() or (target and target != self.speech_id):
+            return False
+        task.cancel()
+        return True
 
     async def flush(self) -> None:
         pending, self.outbox = self.outbox, []
@@ -81,8 +98,10 @@ class Connection:
 
 
 class JarvisServer:
-    def __init__(self, agent: Agent, registry: DeviceRegistry, fingerprint: str = "", pc_name: str = "PC"):
+    def __init__(self, agent: Agent, registry: DeviceRegistry, fingerprint: str = "", pc_name: str = "PC",
+                 speech: SpeechService | None = None):
         self.agent = agent
+        self.speech = speech or SpeechService(None)
         self.registry = registry
         self.fingerprint = fingerprint
         self.pc_name = pc_name
@@ -155,7 +174,7 @@ class JarvisServer:
             await old.close(code=4000, message=b"replaced by a newer connection")
         session = self.agent.session(device.device_id, conn.send)
         await conn.send({"type": "welcome", "device_id": device.device_id, "server_version": __version__,
-                         "pc_name": self.pc_name})
+                         "pc_name": self.pc_name, "features": {"speech": self.speech.features()}})
         await conn.flush()
         try:
             async for msg in ws:
@@ -166,6 +185,7 @@ class JarvisServer:
         finally:
             if conn.ws is ws:
                 conn.ws = None
+                conn.cancel_speech()
         return ws
 
     async def _on_text(self, conn: Connection, session: Session, raw: str) -> None:
@@ -174,7 +194,9 @@ class JarvisServer:
             if not isinstance(msg, dict):
                 raise ValueError("message must be an object")
         except ValueError:
-            await conn.send({"type": "error", "error": {"code": "PROTO_BAD_JSON", "message_he": "הודעה לא תקינה"}})
+            await conn.send({"type": "error", "error": {"code": "PROTO_BAD_JSON", "message_he": "הודעה לא תקינה",
+                                                        "message_en": "That message was malformed, sir."},
+                             "speech": "That message was malformed, sir."})
             return
         mtype, msg_id = msg.get("type"), str(msg.get("id", ""))
         if mtype == "ping":
@@ -183,6 +205,17 @@ class JarvisServer:
         if mtype == "confirm_response":  # must never wait behind the action it unblocks
             ok = self.agent.gate.resolve(str(msg.get("confirmation_id")), bool(msg.get("approved")), conn.device_id)
             await conn.send({"type": "ack", "in_reply_to": msg_id, "resolved": ok})
+            return
+        if mtype == "speak":  # PC voice: one stream per device, a newer request replaces the older one
+            conn.cancel_speech()
+            conn.speech_id = msg_id
+            conn.speech_task = asyncio.create_task(
+                self.speech.speak(msg_id, str(msg.get("text", "")), conn.send_ephemeral, bool(msg.get("personal"))))
+            self._tasks.add(conn.speech_task)
+            conn.speech_task.add_done_callback(self._tasks.discard)
+            return
+        if mtype == "speak_cancel":
+            conn.cancel_speech(str(msg.get("target") or ""))
             return
         if msg_id:
             cached = conn.cache.get(msg_id)
@@ -201,9 +234,12 @@ class JarvisServer:
             result = await self.agent.handle(session, msg)
         except Exception as exc:  # last-resort guard: report, never crash the connection
             log.exception("unhandled error")
+            text = ("Something went wrong inside the PC agent, sir." if is_english(session.reply_lang
+                                                                                  or self.agent.reply_language)
+                    else "אירעה שגיאה פנימית במחשב.")
             result = {"type": "error", "error": {"code": "INTERNAL", "message": type(exc).__name__,
-                                                 "message_he": "אירעה שגיאה פנימית במחשב.", "retryable": True},
-                      "speech": "אירעה שגיאה פנימית במחשב."}
+                                                 "message_he": "אירעה שגיאה פנימית במחשב.", "message_en": text,
+                                                 "retryable": True}, "speech": text}
         if result is None:
             result = {"type": "ack"}
         result = {"v": 1, **result, "in_reply_to": msg_id}

@@ -110,7 +110,8 @@ class DesktopController:
         if not match:
             raise JarvisError(code="DESKTOP_APP_UNKNOWN", message=f"No app matches '{spoken}'",
                               message_he=f"לא מצאתי אפליקציה בשם {spoken}.",
-                              action="Add an alias in jarvis.toml under [desktop.app_aliases].")
+                              action="Add an alias in jarvis.toml under [desktop.app_aliases].",
+                              details={"spoken": spoken})
         return match
 
     def open_app(self, spoken: str) -> dict:

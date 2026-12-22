@@ -4,7 +4,8 @@ Every error raised across the system carries:
 
 * a stable machine-readable ``code`` (used by the Android client and tests),
 * an English technical ``message`` (logs, developers),
-* a Hebrew user-facing ``message_he`` (spoken / shown to the user),
+* a Hebrew user-facing ``message_he`` and an optional English ``message_en`` (spoken / shown to the user;
+  :mod:`jarvis.persona` supplies British English by code when ``message_en`` is empty),
 * an ``action`` telling the user or operator what to do next,
 * a ``retryable`` flag that drives automatic retry/reconnect logic.
 """
@@ -23,6 +24,7 @@ class JarvisError(Exception):
     action: str = ""
     retryable: bool = False
     details: dict[str, Any] = field(default_factory=dict)
+    message_en: str = ""
 
     def __post_init__(self) -> None:
         super().__init__(self.message)
@@ -35,6 +37,7 @@ class JarvisError(Exception):
             "code": self.code,
             "message": self.message,
             "message_he": self.message_he or self.message,
+            "message_en": self.message_en,
             "action": self.action,
             "retryable": self.retryable,
             "details": self.details,

@@ -42,6 +42,7 @@ class LightingReport:
     cast: str | None  # "warm" | "cool" | "green" | "magenta" | None
     warnings_he: list[str] = field(default_factory=list)
     reliable: bool = True
+    warnings_en: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -49,6 +50,7 @@ class LightingReport:
             "clipped_fraction": round(self.clipped_fraction, 3),
             "cast": self.cast,
             "warnings_he": self.warnings_he,
+            "warnings_en": self.warnings_en,
             "reliable": self.reliable,
         }
 
@@ -147,12 +149,15 @@ def lighting_report(img: np.ndarray) -> LightingReport:
     mean_L = float(lab[:, 0].mean())
     clipped = float(((small >= 250).all(1) | (small <= 5).all(1)).mean())
     warnings: list[str] = []
+    warnings_en: list[str] = []
     reliable = True
     if mean_L < 22:
         warnings.append("התמונה חשוכה מדי – הצבעים עלולים להיות לא מדויקים. כדאי יותר אור.")
+        warnings_en.append("It's rather dark, so the colours may be off. More light would help.")
         reliable = False
     if clipped > 0.25:
         warnings.append("חלק גדול מהתמונה שרוף או שחור לגמרי – צבעים עלולים להטעות.")
+        warnings_en.append("Much of the picture is blown out or pitch black, so the colours may mislead.")
         reliable = False
     # White-patch cast estimate: bright, low-chroma pixels should be neutral.
     cast = None
@@ -162,13 +167,17 @@ def lighting_report(img: np.ndarray) -> LightingReport:
         if b > 8:
             cast = "warm"
             warnings.append("התאורה צהובה/חמה – צבעים עשויים להיראות חמים מהמציאות.")
+            warnings_en.append("The light is warm and yellowish, so colours may look warmer than they are.")
         elif b < -8:
             cast = "cool"
             warnings.append("התאורה כחלחלה/קרה – צבעים עשויים להיראות קרים מהמציאות.")
+            warnings_en.append("The light is cool and bluish, so colours may look colder than they are.")
         elif a < -8:
             cast = "green"
             warnings.append("לתאורה יש גוון ירקרק – כדאי לבדוק באור יום.")
+            warnings_en.append("The light has a greenish tint; worth checking in daylight.")
         elif a > 8:
             cast = "magenta"
             warnings.append("לתאורה יש גוון ורדרד – כדאי לבדוק באור יום.")
-    return LightingReport(mean_L, clipped, cast, warnings, reliable)
+            warnings_en.append("The light has a pinkish tint; worth checking in daylight.")
+    return LightingReport(mean_L, clipped, cast, warnings, reliable, warnings_en)

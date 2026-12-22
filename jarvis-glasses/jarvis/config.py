@@ -81,6 +81,15 @@ class VoiceConfig:
     stt_backend: str = "android"  # "android" | "faster-whisper"
     whisper_model: str = "small"
     tts_backend: str = "android"  # "android" | "sapi"
+    # Reply voice on the PC, streamed to the phone: "kokoro" (approved voice bm_george) or "off".
+    pc_tts: str = "kokoro"
+    kokoro_variant: str = "fp16"  # "fp32" | "fp16" | "int8"; fp16 sounds the same as fp32 and loads faster
+    kokoro_voice: str = "bm_george"
+    kokoro_lang: str = "en-gb"
+    kokoro_speed: float = 1.0
+    kokoro_threads: int = 0  # 0 = every core
+    kokoro_dir: str = ""  # default: <data dir>/models/kokoro
+    tts_cache_mb: int = 64
 
 
 @dataclass
@@ -104,6 +113,8 @@ class PolicyConfig:
 @dataclass
 class UserProfile:
     language: str = "he"
+    # Language JARVIS answers in unless the phone asks otherwise ("en-GB" British English, or "he").
+    reply_language: str = "en-GB"
     # "protan" | "deutan" | "tritan" | "none" | "unknown"
     color_vision: str = "unknown"
 

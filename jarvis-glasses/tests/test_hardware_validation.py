@@ -73,7 +73,11 @@ async def test_agent_saves_report(tmp_path):
     s = agent.session("dev1", send)
     res = await agent.handle(s, {"type": "command", "name": "hardware.report",
                                  "args": {"report": report(connect="pass", photo_capture="pass")}})
-    assert res["type"] == "reply" and "2 בדיקות עברו" in res["speech"]
+    assert res["type"] == "reply" and "2 passed" in res["speech"]
+    s.reply_lang = "he"
+    res = await agent.handle(s, {"type": "command", "name": "hardware.report",
+                                 "args": {"report": report(connect="pass", photo_capture="pass")}})
+    assert "2 בדיקות עברו" in res["speech"]
     assert res["data"]["capabilities"]["photo_capture"] == "verified"
     assert (tmp_path / "hardware_reports").exists()
     bad = await agent.handle(s, {"type": "command", "name": "hardware.report", "args": {"report": {"schema": 9}}})

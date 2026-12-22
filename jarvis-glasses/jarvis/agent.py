@@ -3,7 +3,8 @@
 Message flow (see ARCHITECTURE.md):
   phone → utterance text → intent → (needs photo? → capture_request → phone sends image)
                                    → (risky? → confirm_request → phone/PC answers) → action → reply
-Every reply has a Hebrew ``speech`` field that the phone speaks through the glasses.
+Every reply has a ``speech`` field that the phone speaks (PC voice or phone voice). It is British English
+by default (:mod:`jarvis.persona`); Hebrew when the phone or ``[user] reply_language`` asks for it.
 """
 
 from __future__ import annotations
@@ -20,10 +21,13 @@ from .ai import AIRouter, ChatMessage, ChatRequest
 from .desktop import DesktopController
 from .errors import JarvisError
 from .intents import Intent, parse
-from .glasses.validation import apply_report, save_report, summary_he, validate_report
+from .glasses.validation import apply_report, save_report, summary_en, summary_he, validate_report
 from .memory import MemoryStore
+from .persona import ENGLISH, Persona, is_english, is_serious
 from .security import ConfirmationGate
 from .vision import Garment, ImagePipeline, decode_image, encode_jpeg
+from .vision.color import uk
+from .vision.matching import label_en
 from .vision.pipeline import garment_from_image
 
 log = logging.getLogger(__name__)
@@ -48,22 +52,8 @@ CHAT_SERIOUS_EN_GB = (
     "teasing or flippancy at all. Be calm, clear and kind. If someone may be in danger, tell them to contact "
     "emergency services now (in Israel: 101 for an ambulance, 100 for the police)."
 )
-_SERIOUS = re.compile(
-    r"\b(hospital|doctor|ambulance|emergency|urgent|pain|bleed\w*|chest|heart attack|stroke|seizure|allerg\w*|"
-    r"overdose|poison\w*|injur\w*|accident|unconscious|suicid\w*|self[- ]harm|died|dead|death|funeral|cancer|"
-    r"diagnos\w*|panic attack|abuse\w*|police)\b|"
-    r"בית חולים|רופא|אמבולנס|מד\"א|חירום|דחוף|כאב|כואב|דימום|מדמם|התקף|שבץ|אלרגי|הרעלה|פציע|פצוע|תאונה|"
-    r"מחוסר הכרה|התאבד|לפגוע בעצמי|נפטר|מת |מוות|הלוויה|שבעה|סרטן|אבחנה|משטרה|שריפה",
-    re.IGNORECASE)
-
-
-def is_serious(text: str) -> bool:
-    """Medical, safety, grief or urgent topics: the persona drops its humour for these."""
-    return bool(_SERIOUS.search(text or ""))
-
-
 def chat_system(text: str, reply_lang: str) -> str:
-    if reply_lang.lower().startswith("en"):
+    if is_english(reply_lang):
         return CHAT_SYSTEM_EN_GB + (CHAT_SERIOUS_EN_GB if is_serious(text) else "")
     return CHAT_SYSTEM_HE
 
@@ -83,8 +73,15 @@ class Session:
     last_image: bytes | None = None
     last_image_at: float = 0.0
     garments: list[Garment] = field(default_factory=list)
-    history: deque = field(default_factory=lambda: deque(maxlen=8))
+    history: deque = field(default_factory=lambda: deque(maxlen=12))
+    history_at: float = 0.0
     glasses: dict[str, Any] = field(default_factory=dict)
+    reply_lang: str = ""
+    persona: Persona = field(default_factory=Persona)
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 def reply(text: str, data: dict | None = None, **extra) -> dict[str, Any]:
@@ -93,7 +90,8 @@ def reply(text: str, data: dict | None = None, **extra) -> dict[str, Any]:
 
 class Agent:
     def __init__(self, router: AIRouter | None, memory: MemoryStore, pipeline: ImagePipeline,
-                 desktop: DesktopController, gate: ConfirmationGate, monitor_aliases: dict[str, int] | None = None):
+                 desktop: DesktopController, gate: ConfirmationGate, monitor_aliases: dict[str, int] | None = None,
+                 reply_language: str = ENGLISH):
         self.router = router
         self.memory = memory
         self.pipeline = pipeline
@@ -101,6 +99,8 @@ class Agent:
         self.gate = gate
         self.monitor_aliases = monitor_aliases or {}
         self.sessions: dict[str, Session] = {}
+        self.reply_language = reply_language or ENGLISH
+        self.ai_health: dict[str, Any] = {}  # last chat attempt: {"ok": bool, "at": t, "provider"/"code": ...}
 
     def session(self, device_id: str, send: Send) -> Session:
         s = self.sessions.get(device_id)
@@ -111,12 +111,30 @@ class Agent:
             s.send = send  # reconnect: keep state, rebind the transport
         return s
 
-    async def _guard(self, s: Session, action: str, summary_he: str, params: dict | None = None) -> None:
-        await self.gate.authorize(action, summary_he, params or {}, s.device_id, s.send)
+    async def _guard(self, s: Session, action: str, summary: str, params: dict | None = None) -> None:
+        await self.gate.authorize(action, summary, params or {}, s.device_id, s.send)
+
+    def lang(self, s: Session) -> str:
+        return s.reply_lang or self.reply_language
+
+    def p(self, s: Session, text: str = "") -> Persona:
+        """The session's persona in the current reply language; serious topics switch the wit off."""
+        s.persona.lang = self.lang(s)
+        s.persona.serious = is_serious(text)
+        return s.persona
+
+    def en(self, s: Session) -> bool:
+        return is_english(self.lang(s))
+
+    def speech(self, s: Session, res: dict, key: str, **slots) -> str:
+        """English from the persona, Hebrew from the module's own ``speech_he``."""
+        return self.p(s).say(key, **slots) if self.en(s) else res.get("speech_he", "")
 
     # -- entry points ---------------------------------------------------------------------------------
     async def handle(self, s: Session, msg: dict[str, Any]) -> dict[str, Any] | None:
         kind = msg.get("type")
+        if msg.get("reply_lang"):
+            s.reply_lang = str(msg["reply_lang"])[:10]
         try:
             if kind == "utterance":
                 return await self.utterance(s, str(msg.get("text", "")), str(msg.get("reply_lang") or ""))
@@ -134,19 +152,27 @@ class Agent:
             raise JarvisError(code="PROTO_UNKNOWN_TYPE", message=f"Unknown message type {kind!r}",
                               message_he="הודעה לא מוכרת.", action="Update the app.")
         except JarvisError as exc:
-            return {"type": "error", "error": exc.to_dict(), "speech": exc.message_he}
+            return self.error_reply(s, exc)
         except (ValueError, TypeError) as exc:
-            err = JarvisError(code="PROTO_BAD_MESSAGE", message=str(exc)[:200], message_he="ההודעה לא תקינה.",
-                              action="Update the app.")
-            return {"type": "error", "error": err.to_dict(), "speech": err.message_he}
+            return self.error_reply(s, JarvisError(code="PROTO_BAD_MESSAGE", message=str(exc)[:200],
+                                                   message_he="ההודעה לא תקינה.", action="Update the app."))
+
+    def error_reply(self, s: Session, exc: JarvisError) -> dict[str, Any]:
+        text = self.p(s).error(exc)
+        err = exc.to_dict()
+        if self.en(s):
+            err["message_en"] = text
+        return {"type": "error", "error": err, "speech": text}
 
     async def utterance(self, s: Session, text: str, reply_lang: str = "") -> dict[str, Any]:
+        if reply_lang:
+            s.reply_lang = reply_lang[:10]
         intent = parse(text, self.monitor_aliases)
         log.info("intent %s", intent.name)
         if intent.name in NEEDS_PHOTO:
             return {"type": "capture_request", "purpose": intent.name, "question": text if intent.name ==
                     "vision.describe" else None, "label": intent.slots.get("label"),
-                    "speech": "מצלם."}
+                    "speech": self.p(s, text).say("capture.start")}
         return await self.run_intent(s, intent, reply_lang)
 
     async def glasses_event(self, s: Session, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -157,56 +183,75 @@ class Agent:
 
     async def run_intent(self, s: Session, intent: Intent, reply_lang: str = "") -> dict[str, Any]:
         n, slots = intent.name, intent.slots
+        p = self.p(s, intent.text)
         if n == "confirm.yes" or n == "confirm.no":
             ok = self.gate.resolve_latest(n == "confirm.yes", s.device_id)
-            return reply("" if ok else "אין פעולה שמחכה לאישור.", {"resolved": ok}, silent=ok)
+            return reply("" if ok else p.say("confirm.nothing"), {"resolved": ok}, silent=ok)
         if n == "memory.remember":
             item_id = self.memory.remember(slots["text"], source=s.device_id)
-            return reply("אזכור.", {"id": item_id})
+            return reply(p.say("memory.saved"), {"id": item_id})
         if n == "memory.recall":
             hits = self.memory.recall(slots.get("text") or intent.text, limit=3)
             if not hits:
-                return reply("לא מצאתי את זה בזיכרון.", {"hits": []})
-            return reply(hits[0].text, {"hits": [h.to_dict() for h in hits]})
+                return reply(p.say("memory.none"), {"hits": []})
+            return reply(p.say("memory.recall", text=hits[0].text), {"hits": [h.to_dict() for h in hits]})
         if n == "memory.forget":
             hits = self.memory.recall(slots.get("text", ""), limit=1)
             if not hits:
-                return reply("לא מצאתי מה לשכוח.")
-            await self._guard(s, "memory.forget", f"למחוק מהזיכרון: \"{hits[0].text[:60]}\"?", {"id": hits[0].id})
+                return reply(p.say("memory.nothing_to_forget"))
+            await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=hits[0].text[:60]), {"id": hits[0].id})
             self.memory.forget(hits[0].id)
-            return reply("מחקתי.", {"id": hits[0].id})
+            return reply(p.say("memory.forgotten"), {"id": hits[0].id})
         if n == "desktop.open_app":
             match = self.desktop.resolve_app(slots["app"])
-            await self._guard(s, "desktop.open_app", f"לפתוח את {match.name} במחשב?", {"target": match.target})
+            await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.name), {"target": match.target})
             res = self.desktop.open_app(slots["app"])
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "app.launching", app=res["app"]), res)
         if n == "desktop.find_file":
-            res = self.desktop.find_files(slots["query"])
-            return reply(res["speech_he"], res)
+            return self.files_reply(s, self.desktop.find_files(slots["query"]))
         if n == "desktop.screenshot":
-            return await self.screenshot_reply(s, analyze="על המסך" in intent.text or "screen" in intent.text)
+            return await self.screenshot_reply(s, analyze=bool(re.search(r"על המסך|screen", intent.text, re.I)))
         if n == "display.show":
             return await self.show_last_image(s, slots.get("screen"), slots.get("screen_alias", ""))
         if n == "window.move":
             target = slots.get("screen")
-            await self._guard(s, "window.move", f"להעביר את החלון הפעיל למסך {target or 'הראשי'}?",
-                              {"screen": target})
+            where, where_he = p.where(target)
+            await self._guard(s, "window.move", p.say("window.ask", where=where, where_he=where_he), {"screen": target})
             res = self.desktop.move_window(target, alias=slots.get("screen_alias", ""))
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "window.moved", screen=res.get("screen")), res)
         if n in MEDIA_INTENTS:
             res = self.desktop.media(MEDIA_INTENTS[n])
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, n), res)
         if n == "system.status":
             return reply(self.status_speech(s), self.status(s))
+        if n in ("system.time", "system.date"):
+            now = time.localtime()
+            if n == "system.time":
+                return reply(p.say("time", time=time.strftime("%H:%M", now)), {"epoch": time.time()})
+            day = f"{time.strftime('%A', now)} the {_ordinal(now.tm_mday)} of {time.strftime('%B', now)}"
+            return reply(p.say("date", date=day if p.english else time.strftime("%d/%m/%Y", now)),
+                         {"epoch": time.time()})
         return await self.chat(s, intent.text, reply_lang)
 
+    def files_reply(self, s: Session, res: dict) -> dict[str, Any]:
+        files = res.get("files") or []
+        names = ", ".join(f.get("name", "") for f in files[:3])
+        key = "files.none" if not files else "files.found_one" if len(files) == 1 else "files.found"
+        return reply(self.speech(s, res, key, count=len(files), names=names), res)
+
     async def chat(self, s: Session, text: str, reply_lang: str = "") -> dict[str, Any]:
+        lang = reply_lang or self.lang(s)
         if self.router is None:
-            return reply("I have no language model configured on the PC, sir." if reply_lang.startswith("en")
-                         else "אין מודל שפה מוגדר במחשב.")
+            return reply(self.p(s, text).say("chat.no_model"))
         s.history.append(ChatMessage("user", text))
-        req = ChatRequest(task="chat", system=chat_system(text, reply_lang), messages=list(s.history), max_tokens=300)
-        res = await self.router.generate(req)
+        req = ChatRequest(task="chat", system=chat_system(text, lang), messages=list(s.history), max_tokens=300)
+        try:
+            res = await self.router.generate(req)
+        except JarvisError as exc:
+            s.history.pop()
+            self.ai_health = {"ok": False, "at": time.time(), "code": exc.code}
+            raise
+        self.ai_health = {"ok": True, "at": time.time(), "provider": res.provider}
         s.history.append(ChatMessage("assistant", res.text))
         return reply(res.text, {"provider": res.provider, "model": res.model})
 
@@ -215,115 +260,132 @@ class Agent:
                     label: str | None = None, screen: int | None = None) -> dict[str, Any]:
         decode_image(jpeg)  # validates; raises IMG_INVALID
         s.last_image, s.last_image_at = jpeg, time.time()
+        en, p = self.en(s), self.p(s, question or "")
+        pick = (lambda res: res.get("speech_en") or res["speech_he"]) if en else (lambda res: res["speech_he"])
         if purpose in ("identify", "color.identify"):
             res = self.pipeline.colors(jpeg).to_dict()
-            return reply(res["speech_he"], res)
+            return reply(pick(res), res)
         if purpose in ("describe", "vision.describe"):
-            res = await self.pipeline.describe(jpeg, question)
-            return reply(res["speech_he"], res)
+            res = await self.pipeline.describe(jpeg, question, english=en)
+            return reply(pick(res), res)
         if purpose in ("compare", "color.compare"):
             res = self.pipeline.compare_in_one_photo(jpeg)
-            return reply(res["speech_he"], res)
+            return reply(pick(res), res)
         if purpose in ("save", "outfit.save"):
             garment = garment_from_image(decode_image(jpeg), label or f"פריט {len(s.garments) + 1}")
             s.garments.append(garment)
             self.memory.add_image(jpeg, f"{garment.label_he} {garment.name.he}",
                                   {"colors_he": [garment.name.he], "label": garment.label_he}, source=s.device_id)
-            return reply(f"שמרתי: {garment.label_he}, {garment.name.he}.", {"garments": len(s.garments)})
+            text = (p.say("outfit.saved", label=label_en(garment.label_he), colour=uk(garment.name.en)) if en
+                    else p.say("outfit.saved", label=garment.label_he, colour=garment.name.he))
+            return reply(text, {"garments": len(s.garments)})
         if purpose in ("match", "color.match"):
             current = garment_from_image(decode_image(jpeg), label or "הפריט הנוכחי")
             if not s.garments:
-                return reply(f"זה {current.name.he}. כדי לבדוק התאמה, קודם תגיד 'שמור את החולצה' על פריט אחר.")
+                return reply(p.say("outfit.first", colour=uk(current.name.en) if en else current.name.he))
             res = self.pipeline.match_garments([*s.garments[-2:], current])
-            return reply(res["speech_he"], res)
+            return reply(pick(res), res)
         if purpose in ("capture", "glasses.capture"):
             colors = self.pipeline.colors(jpeg)
             item_id = self.memory.add_image(jpeg, "תמונה מהמשקפיים",
                                             {"colors_he": [c["name_he"] for c in colors.dominant[:3]]},
                                             source=s.device_id)
-            return reply("צילמתי ושמרתי.", {"id": item_id})
+            return reply(p.say("photo.saved"), {"id": item_id})
         if purpose == "show":
             return await self.show_last_image(s, screen, "")
         raise JarvisError(code="PROTO_BAD_PURPOSE", message=f"Unknown image purpose {purpose!r}",
                           message_he="לא הבנתי מה לעשות עם התמונה.", action="Update the app.")
 
     async def show_last_image(self, s: Session, screen: int | None, alias: str) -> dict[str, Any]:
+        p = self.p(s)
         if not s.last_image:
-            return {"type": "capture_request", "purpose": "show", "screen": screen, "speech": "מצלם."}
-        await self._guard(s, "display.show", f"להציג את התמונה האחרונה על מסך {screen or 'הראשי'}?",
-                          {"screen": screen})
+            return {"type": "capture_request", "purpose": "show", "screen": screen, "speech": p.say("capture.start")}
+        where, where_he = p.where(screen)
+        await self._guard(s, "display.show", p.say("display.ask", where=where, where_he=where_he), {"screen": screen})
         jpeg = encode_jpeg(decode_image(s.last_image))
         res = await self.desktop.show_image(screen, jpeg, alias=alias)
-        return reply(res["speech_he"], res)
+        return reply(self.display_speech(s, res), res)
+
+    def display_speech(self, s: Session, res: dict) -> str:
+        key = "display.viewer_opened" if res.get("opened_viewer") else "display.showing"
+        return self.speech(s, res, key, screen=res.get("screen"))
 
     async def screenshot_reply(self, s: Session, analyze: bool, screen: int | None = None) -> dict[str, Any]:
         png, meta = self.desktop.screenshot(screen)
         jpeg = encode_jpeg(decode_image(png), quality=70)
         data = {**meta, "preview_jpeg_b64": base64.b64encode(jpeg).decode()}
         if analyze and self.router is not None:
-            res = await self.pipeline.describe(jpeg, "מה מוצג על מסך המחשב? תאר בקצרה.")
+            question = ("What is shown on the PC screen? Describe it briefly." if self.en(s)
+                        else "מה מוצג על מסך המחשב? תאר בקצרה.")
+            res = await self.pipeline.describe(jpeg, question, english=self.en(s))
             if res.get("ai", {}).get("available"):
                 return reply(res["ai"]["text"], data)
-        return reply(meta["speech_he"], data)
+        return reply(self.speech(s, meta, "screenshot.taken"), data)
 
     # -- structured commands from the app UI -------------------------------------------------------------
     async def command(self, s: Session, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "confirm":
             ok = self.gate.resolve(str(args.get("confirmation_id")), bool(args.get("approved")), s.device_id)
             return reply("", {"resolved": ok}, silent=True)
+        p = self.p(s)
         if name == "desktop.list_monitors":
             res = self.desktop.monitors()
-            return reply(res["speech_he"], res)
+            count = len(res.get("monitors") or [])
+            return reply(self.speech(s, res, "monitors.one" if count == 1 else "monitors.count", count=count), res)
         if name == "desktop.list_windows":
             res = self.desktop.list_windows()
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "windows.count", count=len(res.get("windows") or [])), res)
         if name == "desktop.open_file":
             target = args.get("path") or f"#{args.get('index')}"
-            await self._guard(s, "desktop.open_file", f"לפתוח את הקובץ {target}?", {"path": target})
+            await self._guard(s, "desktop.open_file", p.say("file.ask", target=target), {"path": target})
             res = self.desktop.open_file(args.get("path"), args.get("index"))
-            return reply(res["speech_he"], res)
+            from pathlib import Path as _P
+            return reply(self.speech(s, res, "file.opening", name=_P(res["path"]).name), res)
         if name == "desktop.input":
             text = args.get("text")
             keys = args.get("keys")
-            summary = f"להקליד במחשב: \"{text[:40]}\"?" if text else f"ללחוץ {'+'.join(keys or [])}?"
+            summary = p.say("type.ask", text=text[:40]) if text else p.say("keys.ask", keys="+".join(keys or []))
             await self._guard(s, "desktop.input", summary, {"len": len(text or "")})
             res = self.desktop.type_text(text) if text else self.desktop.hotkey(list(keys or []))
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "typed" if text else "keys.sent"), res)
         if name == "desktop.click":
-            await self._guard(s, "desktop.input", f"ללחוץ בעכבר בנקודה {args.get('x')},{args.get('y')}?", args)
+            await self._guard(s, "desktop.input", p.say("click.ask", x=args.get("x"), y=args.get("y")), args)
             res = self.desktop.click(int(args["x"]), int(args["y"]), args.get("button", "left"))
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "clicked"), res)
         if name == "window.move":
-            await self._guard(s, "window.move", f"להעביר חלון למסך {args.get('screen')}?", args)
+            where, where_he = p.where(args.get("screen"))
+            await self._guard(s, "window.move", p.say("window.ask", where=where, where_he=where_he), args)
             res = self.desktop.move_window(args.get("screen"), args.get("handle"), args.get("title", ""),
                                            bool(args.get("maximize", True)))
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "window.moved", screen=res.get("screen")), res)
         if name == "window.close":
             w = self.desktop._window(args.get("handle"), args.get("title", ""))
-            await self._guard(s, "window.close", f"לסגור את החלון \"{w.title[:40]}\"? שינויים שלא נשמרו עלולים ללכת לאיבוד.",
-                              {"handle": w.handle})
+            await self._guard(s, "window.close", p.say("window.close.ask", title=w.title[:40]), {"handle": w.handle})
             res = self.desktop.close_window(w.handle)
-            return reply(res["speech_he"], res)
+            return reply(self.speech(s, res, "window.close.sent", title=w.title[:40]), res)
         if name == "media.key":
-            res = self.desktop.media(str(args.get("key")))
-            return reply(res["speech_he"], res)
+            key = str(args.get("key"))
+            res = self.desktop.media(key)
+            return reply(self.speech(s, res, f"media.{key}"), res)
         if name == "desktop.screenshot":
             return await self.screenshot_reply(s, bool(args.get("analyze")), args.get("screen"))
         if name == "display.presentation":
             images = list(args.get("images_b64") or [])
-            await self._guard(s, "display.presentation", f"להציג מצגת של {len(images)} תמונות על מסך "
-                              f"{args.get('screen') or 'הראשי'}?", {"count": len(images)})
+            where, where_he = p.where(args.get("screen"))
+            await self._guard(s, "display.presentation", p.say("slides.ask", count=len(images), where=where,
+                                                               where_he=where_he), {"count": len(images)})
             res = await self.desktop.show_on_screen(args.get("screen"), {"kind": "slides", "images_b64": images})
-            return reply(res["speech_he"], res)
+            return reply(self.display_speech(s, res), res)
         if name == "display.url":
             url = str(args.get("url", ""))
             if not url.startswith(("https://", "http://")):
                 raise JarvisError(code="DISPLAY_BAD_URL", message="Only http(s) URLs can be shown",
                                   message_he="כתובת לא תקינה.", action="Use an https:// link.")
-            await self._guard(s, "display.show", f"לפתוח את {url[:60]} על מסך {args.get('screen') or 'הראשי'}?",
+            where, where_he = p.where(args.get("screen"))
+            await self._guard(s, "display.show", p.say("url.ask", url=url[:60], where=where, where_he=where_he),
                               {"url": url})
             res = await self.desktop.show_on_screen(args.get("screen"), {"kind": "url", "url": url})
-            return reply(res["speech_he"], res)
+            return reply(self.display_speech(s, res), res)
         if name == "transfer.receive":
             return await self.receive_file(s, args)
         if name == "memory.list":  # read-only listing for the phone's Memory Vault page; never spoken
@@ -336,12 +398,12 @@ class Agent:
             if item is None:
                 raise JarvisError(code="MEMORY_NOT_FOUND", message="No such memory item",
                                   message_he="הפריט לא נמצא בזיכרון.", action="Refresh the Memory page.")
-            await self._guard(s, "memory.forget", f"למחוק מהזיכרון: \"{item.text[:60]}\"?", {"id": item.id})
+            await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=item.text[:60]), {"id": item.id})
             self.memory.forget(item.id)
-            return reply("מחקתי.", {"id": item.id})
+            return reply(p.say("memory.forgotten"), {"id": item.id})
         if name == "memory.purge":
-            await self._guard(s, "memory.purge", "למחוק לצמיתות את כל מה שסומן למחיקה בזיכרון?")
-            return reply(f"נמחקו לצמיתות {self.memory.purge()} פריטים.")
+            await self._guard(s, "memory.purge", p.say("memory.purge.ask"))
+            return reply(p.say("memory.purged", count=self.memory.purge()))
         if name == "system.status":
             return reply(self.status_speech(s), self.status(s))
         if name == "hardware.report":
@@ -349,12 +411,15 @@ class Agent:
             path = save_report(report, self.memory.db_path.parent / "hardware_reports")
             caps = {k: c.evidence.value for k, c in apply_report(report).items()}
             s.glasses["capabilities"] = caps
-            return reply(summary_he(report), {"path": str(path), "capabilities": caps})
+            return reply(summary_en(report) if self.en(s) else summary_he(report),
+                         {"path": str(path), "capabilities": caps})
         if name == "wireless_display":
             res = self.desktop.wireless_display()
-            return reply(res["speech_he"], res)
+            sup = res.get("supported")
+            return reply(self.speech(s, res, "wireless.yes" if sup else "wireless.no" if sup is False
+                                     else "wireless.unknown"), res)
         if name == "utterance":
-            return await self.utterance(s, str(args.get("text", "")))
+            return await self.utterance(s, str(args.get("text", "")), str(args.get("reply_lang") or ""))
         raise JarvisError(code="PROTO_UNKNOWN_COMMAND", message=f"Unknown command {name!r}",
                           message_he="פקודה לא מוכרת.", action="Update the app.")
 
@@ -366,7 +431,7 @@ class Agent:
             raise JarvisError(code="TRANSFER_BAD_NAME", message="bad filename", message_he="שם קובץ לא תקין.",
                               action="Rename the file.")
         data = base64.b64decode(args.get("data_b64", ""), validate=True)
-        await self._guard(s, "transfer.receive", f"לשמור את {name} ({len(data) // 1024} KB) בתיקיית ההורדות?",
+        await self._guard(s, "transfer.receive", self.p(s).say("transfer.ask", name=name, kb=len(data) // 1024),
                           {"filename": name, "size": len(data)})
         dest_dir = Path.home() / "Downloads" / "Jarvis"
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -376,7 +441,7 @@ class Agent:
             dest = dest_dir / f"{Path(name).stem} ({i}){Path(name).suffix}"
             i += 1
         dest.write_bytes(data)
-        return reply(f"שמרתי את {dest.name} בהורדות.", {"path": str(dest)})
+        return reply(self.p(s).say("transfer.saved", name=dest.name), {"path": str(dest)})
 
     # -- status -----------------------------------------------------------------------------------------
     def status(self, s: Session | None = None) -> dict[str, Any]:
@@ -389,8 +454,15 @@ class Agent:
         }
 
     def status_speech(self, s: Session) -> str:
-        g = s.glasses or {}
-        glasses = ("המשקפיים מחוברים" + (f", סוללה {g['battery']} אחוז" if g.get("battery") is not None else "")
-                   if g.get("connected") else "המשקפיים לא מחוברים")
-        ai_ok = bool(self.router and any(p["enabled"] for p in self.router.status()["providers"].values()))
-        return f"המחשב מחובר. {glasses}. {'יש מודל שפה זמין' if ai_ok else 'אין מודל שפה מוגדר'}."
+        p, g = self.p(s), s.glasses or {}
+        if not g.get("connected"):
+            glasses = p.say("status.glasses_off")
+        elif g.get("battery") is not None:
+            glasses = p.say("status.glasses_battery", battery=g["battery"])
+        else:
+            glasses = p.say("status.glasses_on")
+        # Configured is not working: say what the last real attempt showed.
+        configured = bool(self.router and any(v["enabled"] for v in self.router.status()["providers"].values()))
+        key = ("status.ai_off" if not configured else "status.ai_untested" if not self.ai_health
+               else "status.ai_on" if self.ai_health.get("ok") else "status.ai_failing")
+        return p.say("status", glasses=glasses, ai=p.say(key))

@@ -8,6 +8,8 @@ import json
 
 import aiohttp
 import pytest
+
+from jarvis.persona import PHRASES
 from aiohttp import web
 
 from jarvis.ai.http import HttpResult
@@ -264,7 +266,7 @@ async def test_reconnects_after_drop_and_keeps_session_state(stack):
     assert client.connect_count >= 2
     res = await client.request({"type": "image", "purpose": "match",
                                 "jpeg_b64": base64.b64encode(synth_scene([(25, 30, 70)])).decode()})
-    assert "מכנסיים" in res["speech"]  # garment saved before the drop is still there
+    assert "Trousers" in res["speech"]  # garment saved before the drop is still there
     await client.stop()
     task.cancel()
 
@@ -291,7 +293,7 @@ async def test_messages_sent_while_offline_are_delivered_after_reconnect(stack):
         if msg_id in client.replies:
             break
         await asyncio.sleep(0.02)
-    assert client.replies[msg_id]["speech"] == "אזכור."
+    assert client.replies[msg_id]["speech"] in PHRASES["memory.saved"]["en"] + PHRASES["memory.saved"]["wit"]
     assert stack.agent.memory.stats() == {"fact": 1}
     await client.stop()
     task.cancel()

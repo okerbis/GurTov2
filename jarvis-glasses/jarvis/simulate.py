@@ -109,7 +109,7 @@ def check_journey(results: list[dict], confirmations: list[str]) -> list[str]:
 
     checks = {
         "identify shirt": color.get("center", {}).get("name_he") == "כחול כהה",
-        "save shirt": saved.get("garments") == 1 and "כחול כהה" in results[1].get("speech", ""),
+        "save shirt": saved.get("garments") == 1 and "dark blue" in results[1].get("speech", ""),
         "match saved shirt": names(match) == ["כחול כהה", "בז'"],
         "compare split image": names(compare) == ["כחול כהה", "סגול"],
         "recall saved fact": bool(remember.get("id")) and any(

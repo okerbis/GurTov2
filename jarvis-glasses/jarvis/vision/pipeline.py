@@ -21,7 +21,7 @@ from PIL import Image, ImageOps
 
 from ..ai.types import ChatMessage, ChatRequest
 from ..errors import JarvisError
-from .color import hex_of, name_color
+from .color import uk, hex_of, name_color
 from .dominant import center_sample, dominant_colors, lighting_report
 from .matching import Garment, advise_outfit
 
@@ -34,6 +34,12 @@ VISION_SYSTEM_HE = (
     "אתה עוזר אישי בעברית למשתמש עיוור צבעים שמרכיב משקפיים חכמים. ענה קצר וברור, במשפט או שניים. "
     "השתמש רק בשמות צבעים פשוטים: אדום, כתום, צהוב, ירוק, טורקיז, כחול, סגול, ורוד, חום, בז', אפור, שחור, לבן, "
     "ואפשר להוסיף 'כהה' או 'בהיר'. אסור להשתמש בשמות כמו בורדו, אפרסק, זית, חציל."
+)
+VISION_SYSTEM_EN = (
+    "You are JARVIS, a personal assistant for a colour-blind user who wears smart glasses. Reply in British English, "
+    "in one or two short sentences, addressing the user as sir. Use only simple colour names: red, orange, yellow, "
+    "green, turquoise, blue, purple, pink, brown, beige, grey, black, white, optionally with 'dark' or 'light'. "
+    "Never use names like burgundy, peach, olive or aubergine. If you are unsure, say so."
 )
 
 
@@ -76,6 +82,7 @@ class ColorAnalysis:
     lighting: dict
     speech_he: str
     width: int = 0
+    speech_en: str = ""
     height: int = 0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -86,6 +93,7 @@ class ColorAnalysis:
             "dominant": self.dominant,
             "lighting": self.lighting,
             "speech_he": self.speech_he,
+            "speech_en": self.speech_en,
             "size": [self.width, self.height],
             **self.extra,
         }
@@ -102,6 +110,12 @@ def analyze_colors(img: np.ndarray) -> ColorAnalysis:
         speech += " צבעים נוספים: " + ", ".join(others) + "."
     for w in light.warnings_he[:1]:
         speech += " " + w
+    others_en = [uk(c.name.en) for c in clusters if c.name.he != cname.he][:2]
+    speech_en = f"The centre is {uk(cname.en)}."
+    if others_en:
+        speech_en += " I can also see " + " and ".join(others_en) + "."
+    for w in light.warnings_en[:1]:
+        speech_en += " " + w
     return ColorAnalysis(
         center_rgb=center,
         center_name_he=cname.he,
@@ -109,6 +123,7 @@ def analyze_colors(img: np.ndarray) -> ColorAnalysis:
         dominant=[c.to_dict() for c in clusters],
         lighting=light.to_dict(),
         speech_he=speech,
+        speech_en=speech_en,
         width=img.shape[1],
         height=img.shape[0],
     )
@@ -149,19 +164,24 @@ class ImagePipeline:
     def match_garments(self, garments: list[Garment]) -> dict:
         return advise_outfit(garments, self.cvd_type)
 
-    async def describe(self, data: bytes, question_he: str | None = None) -> dict:
+    async def describe(self, data: bytes, question_he: str | None = None, english: bool = False) -> dict:
         """Local colour analysis + optional AI description. Never fails because AI is down."""
         img = decode_image(data)
         colors = analyze_colors(img)
-        result: dict[str, Any] = {"colors": colors.to_dict(), "speech_he": colors.speech_he}
+        result: dict[str, Any] = {"colors": colors.to_dict(), "speech_he": colors.speech_he,
+                                  "speech_en": colors.speech_en}
         if self.router is None:
             result["ai"] = {"available": False, "reason": "no router"}
             return result
-        prompt = question_he or "מה הפריט שבמרכז התמונה? ענה בשם קצר של הפריט ובצבע העיקרי שלו."
-        prompt += f"\nרמז: מדידת הפיקסלים במרכז זיהתה בערך '{colors.center_name_he}'."
+        if english:
+            prompt = question_he or "What is the item in the middle of the picture? Give a short name and its main colour."
+            prompt += f"\nHint: the pixels in the centre measure roughly '{uk(colors.center_name_en)}'."
+        else:
+            prompt = question_he or "מה הפריט שבמרכז התמונה? ענה בשם קצר של הפריט ובצבע העיקרי שלו."
+            prompt += f"\nרמז: מדידת הפיקסלים במרכז זיהתה בערך '{colors.center_name_he}'."
         request = ChatRequest(
             task="vision",
-            system=VISION_SYSTEM_HE,
+            system=VISION_SYSTEM_EN if english else VISION_SYSTEM_HE,
             messages=[ChatMessage("user", prompt)],
             images=[encode_jpeg(img)],
             personal_data=True,
@@ -176,6 +196,7 @@ class ImagePipeline:
         text = _strip_code_fences(response.text)
         result["ai"] = {"available": True, "text": text, "provider": response.provider, "model": response.model}
         result["speech_he"] = f"{text} ({colors.speech_he})" if question_he is None else text
+        result["speech_en"] = f"{text} {colors.speech_en}" if question_he is None else text
         return result
 
 

@@ -123,6 +123,16 @@ def summary_he(report: dict[str, Any]) -> str:
     return text + "."
 
 
+def summary_en(report: dict[str, Any]) -> str:
+    report = validate_report(report)
+    passed = sum(r["status"] == "pass" for r in report["results"])
+    failed = [r["check"] for r in report["results"] if r["status"] == "fail"]
+    text = f"Hardware check saved, sir: {passed} passed"
+    if failed:
+        text += "; failed: " + ", ".join(f.replace("_", " ") for f in failed)
+    return text + "."
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     report = validate_report(report)
     caps = apply_report(report)

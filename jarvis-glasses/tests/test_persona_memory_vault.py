@@ -74,10 +74,14 @@ async def test_memory_forget_by_id_requires_confirmation(agent):
 async def test_reply_language_selects_the_persona(agent):
     s = session(agent, [])
     await agent.handle(s, {"type": "utterance", "text": "ספר לי בדיחה", "reply_lang": "en-GB"})
-    await agent.handle(s, {"type": "utterance", "text": "ספר לי בדיחה"})   # older phones send no reply_lang
-    first, second = agent.router.requests
+    await agent.handle(s, {"type": "utterance", "text": "ספר לי בדיחה", "reply_lang": "he"})
+    await agent.handle(s, {"type": "utterance", "text": "ספר לי בדיחה"})   # no reply_lang: the session keeps "he"
+    other = agent.session("old-phone", s.send)
+    await agent.handle(other, {"type": "utterance", "text": "ספר לי בדיחה"})  # never asked: British English default
+    first, second, third, fourth = agent.router.requests
     assert first.system.startswith(CHAT_SYSTEM_EN_GB) and "Mr. Kerbis" in first.system
-    assert second.system == CHAT_SYSTEM_HE
+    assert second.system == CHAT_SYSTEM_HE and third.system == CHAT_SYSTEM_HE
+    assert fourth.system.startswith(CHAT_SYSTEM_EN_GB)
 
 
 def test_persona_rules():
@@ -86,7 +90,8 @@ def test_persona_rules():
     assert "no humour" in chat_system("I have chest pain", "en-GB")
     assert "no humour" in chat_system("אבא שלי בבית חולים", "en-GB")
     assert "no humour" not in chat_system("tell me a joke about printers", "en-GB")
-    assert chat_system("anything", "") == CHAT_SYSTEM_HE
+    assert chat_system("anything", "he") == CHAT_SYSTEM_HE
+    assert chat_system("anything", "").startswith(CHAT_SYSTEM_EN_GB)  # British English by default
 
 
 @pytest.mark.parametrize("text,serious", [

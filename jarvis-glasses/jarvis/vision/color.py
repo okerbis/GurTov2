@@ -9,6 +9,8 @@ that app's AI prompt vocabulary and is added here as an explicit HSL rule.
 
 from __future__ import annotations
 
+import re
+
 import math
 from dataclasses import dataclass
 
@@ -220,3 +222,9 @@ def name_color(r: float, g: float, b: float) -> ColorName:
     if l > 0.72:
         return ColorName(base, "light")
     return ColorName(base)
+
+
+def uk(name_en: str) -> str:
+    """British spelling for speech ("grey"); the stored names stay as the golden vectors define them."""
+    return re.sub(r"\bgray\b", "grey", name_en)
+

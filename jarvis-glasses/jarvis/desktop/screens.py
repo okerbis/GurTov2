@@ -26,7 +26,8 @@ def pick_monitor(monitors: list[Monitor], index: int | None = None, alias: str =
         message=f"Monitor {index} does not exist ({len(monitors)} connected)",
         message_he=f"אין מסך מספר {index}. מחוברים {len(monitors)} מסכים.",
         action="Say a monitor number that exists, or connect/cast to the TV first (Win+K).",
-        details={"requested": index, "available": [m.index for m in monitors]},
+        details={"requested": index, "available": [m.index for m in monitors], "index": index,
+                 "count": len(monitors)},
     )
 
 

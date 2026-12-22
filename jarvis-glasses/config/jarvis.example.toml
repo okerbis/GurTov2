@@ -17,6 +17,16 @@ wake_threshold = 0.78
 stt_backend = "android"   # "android" (phone recogniser) | "faster-whisper" (PC, optional extra)
 whisper_model = "small"
 tts_backend = "android"   # "android" | "sapi" (needs a Hebrew Windows voice)
+# Reply voice: Kokoro on this PC with the approved British voice, streamed to the phone.
+# Set up once with tools\fetch_kokoro.py (VOICE_SETUP.cmd); without the model files the phone uses its own voice.
+pc_tts = "kokoro"         # "kokoro" | "off"
+kokoro_variant = "fp16"   # "fp32" | "fp16" | "int8" — see tools/tts_benchmark.py for this PC's timings
+kokoro_voice = "bm_george"
+kokoro_lang = "en-gb"
+kokoro_speed = 1.0
+kokoro_threads = 0        # 0 = all cores
+kokoro_dir = ""           # default: <data dir>\models\kokoro
+tts_cache_mb = 64
 
 [desktop]
 search_roots = []         # default: Desktop, Documents, Downloads, Pictures, OneDrive (those that exist)
@@ -34,6 +44,7 @@ deny = []                 # e.g. ["desktop.input"]
 
 [user]
 language = "he"
+reply_language = "en-GB"  # JARVIS answers in British English; "he" for Hebrew replies
 color_vision = "unknown"  # "protan" | "deutan" | "tritan" | "unknown" — tailors colour warnings
 
 # --- AI providers -----------------------------------------------------------------------------------
