@@ -204,9 +204,9 @@ class Agent:
             return reply(p.say("memory.forgotten"), {"id": hits[0].id})
         if n == "desktop.open_app":
             match = self.desktop.resolve_app(slots["app"])
-            await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.name), {"target": match.target})
+            await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.display_en if p.english else match.name), {"target": match.target})
             res = self.desktop.open_app(slots["app"])
-            return reply(self.speech(s, res, "app.launching", app=res["app"]), res)
+            return reply(self.speech(s, res, "app.launching", app=res.get("app_en", res["app"]) if self.en(s) else res["app"]), res)
         if n == "desktop.find_file":
             return self.files_reply(s, self.desktop.find_files(slots["query"]))
         if n == "desktop.screenshot":

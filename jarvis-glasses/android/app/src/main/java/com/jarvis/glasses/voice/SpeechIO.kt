@@ -47,6 +47,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     private var listening = false
     private var mode = Mode.COMMAND
     private var speaking = 0
+    private var holds = 0
     private var networkErrors = 0
 
     var ttsReady = false
@@ -63,6 +64,29 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     val hebrew: Locale = Locale.forLanguageTag("he-IL")
     val british: Locale = Locale.UK
     private val texts = HashMap<String, String>()
+    /** The installed British voice the phone uses when George (the PC voice) is not speaking. */
+    var englishVoiceName: String? = null
+        private set
+    private var englishVoice: android.speech.tts.Voice? = null
+
+    /** Called when all speech ended, before listeners hear of it: lets queued PC-voice lines start first. */
+    var beforeIdle: (() -> Unit)? = null
+
+    /** The phone engine has utterances outstanding (holds for the PC voice are not counted). */
+    val engineBusy: Boolean get() = speaking - holds > 0
+
+    /** Treat the phone as speaking (microphone closed) while another voice plays, until [release]. */
+    fun hold() {
+        if (listening) cancel()
+        main.removeCallbacksAndMessages(WAKE_TOKEN)
+        speaking++; holds++
+    }
+
+    fun release() {
+        if (holds == 0) return
+        holds--
+        speechFinished()
+    }
 
     fun init() {
         tts = TextToSpeech(context) { status ->
@@ -76,6 +100,14 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 val en = tts?.isLanguageAvailable(british) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 englishReady = en >= TextToSpeech.LANG_AVAILABLE
+                englishVoice = runCatching {
+                    val voices = tts?.voices.orEmpty().toList()
+                    val best = VoicePick.british(voices.map { VoicePick.Candidate(it.name, it.locale.toLanguageTag(),
+                        it.isNetworkConnectionRequired, TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty(),
+                        it.quality) })
+                    voices.firstOrNull { it.name == best }
+                }.getOrNull()
+                englishVoiceName = englishVoice?.name
                 val r = tts?.setLanguage(hebrew) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
                 listener.onTtsState(ttsReady, if (ttsReady) "הקראה בעברית זמינה" else
@@ -117,7 +149,8 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         val t = tts ?: return false
         if (!canSpeak(text)) return false
         if (listening) cancel()
-        t.setLanguage(if (isHebrew(text)) hebrew else british)
+        if (isHebrew(text)) t.setLanguage(hebrew)
+        else if (englishVoice == null || t.setVoice(englishVoice) != TextToSpeech.SUCCESS) t.setLanguage(british)
         if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) { speakThroughHeadset(text); return true }
         speaking++
         val id = "u${System.nanoTime()}"
@@ -133,6 +166,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         runCatching { player?.stop(); player?.release() }; player = null
         synchronized(texts) { texts.clear() }
         pendingListen = null
+        holds = 0
         if (speaking > 0) { speaking = 0; listener.onSpeakingDone() }
     }
 
@@ -198,6 +232,8 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
 
     private fun speechFinished() {
         speaking = maxOf(0, speaking - 1)
+        if (speaking > 0) return
+        beforeIdle?.invoke()
         if (speaking > 0) return
         listener.onSpeakingDone()
         val next = pendingListen

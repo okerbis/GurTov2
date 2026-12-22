@@ -117,7 +117,8 @@ class DesktopController:
     def open_app(self, spoken: str) -> dict:
         match = self.resolve_app(spoken)
         self.platform.launch(match.target)
-        return {"app": match.name, "target": match.target, "speech_he": f"פותח את {match.name}."}
+        return {"app": match.name, "app_en": match.display_en, "target": match.target,
+                "speech_he": f"פותח את {match.name}."}
 
     def find_files(self, query: str, limit: int = 5) -> dict:
         hits = self.files.search(query, limit)

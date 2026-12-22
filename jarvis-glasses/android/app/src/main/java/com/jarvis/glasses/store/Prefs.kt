@@ -14,6 +14,10 @@ class Prefs(context: Context) {
     var speakReplies: Boolean get() = bool("speak_replies", true); set(v) = put("speak_replies", v)
     /** Allow camera captures (phone or glasses). Off refuses every capture request. */
     var visionAllowed: Boolean get() = bool("vision_allowed", true); set(v) = put("vision_allowed", v)
+    /** Replies in George's voice (Kokoro bm_george on the PC) when the PC offers it; off uses the phone voice. */
+    var pcVoice: Boolean get() = bool("pc_voice", true); set(v) = put("pc_voice", v)
+    /** When George is unavailable, read replies with the phone's voice; off shows text only. */
+    var phoneVoiceFallback: Boolean get() = bool("phone_voice_fallback", true); set(v) = put("phone_voice_fallback", v)
     /** Ask the PC to answer in British English whatever language was spoken. */
     var alwaysEnglish: Boolean get() = bool("always_english", true); set(v) = put("always_english", v)
     /** Capture notifications from the selected apps (requires notification access). */

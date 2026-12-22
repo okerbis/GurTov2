@@ -69,12 +69,15 @@ class PythonContractTest {
         val inbox = Inbox()
         val conn = JarvisConnection(paired.endpoint, paired.token, inbox)
         conn.start()
-        inbox.next(Incoming.Welcome::class.java)
+        val welcome = inbox.next(Incoming.Welcome::class.java)
+        assertTrue(welcome.voice.available)
+        assertEquals("bm_george", welcome.voice.voice)
 
         // Sensitive desktop action → confirmation gate → approve from the phone.
         val open = conn.send(Messages.utterance("פתח כרום"))
         val confirm = inbox.next(Incoming.ConfirmRequest::class.java)
         assertEquals("SENSITIVE", confirm.risk)
+        assertTrue(confirm.summary, confirm.summary.endsWith("?") && !confirm.summary.contains(Regex("[\\u0590-\\u05FF]")))
         conn.send(Messages.confirmResponse(confirm.confirmationId, true))
         val opened = inbox.next(Incoming.Reply::class.java) { it.inReplyTo == open }
         assertTrue(opened.speech, opened.speech.isNotBlank())
@@ -85,7 +88,21 @@ class PythonContractTest {
         assertEquals("color.identify", cap.purpose)
         val img = conn.send(Messages.image(redShirt, cap.purpose, cap.question, cap.label, cap.screen))
         val colour = inbox.next(Incoming.Reply::class.java) { it.inReplyTo == img }
-        assertTrue(colour.speech, colour.speech.contains("אדום"))
+        assertTrue(colour.speech, colour.speech.contains("red"))     // British English by default
+        val askHe = conn.send(Messages.utterance("מה הצבע").put("reply_lang", "he"))
+        val capHe = inbox.next(Incoming.CaptureRequest::class.java) { it.inReplyTo == askHe }
+        val imgHe = conn.send(Messages.image(redShirt, capHe.purpose, capHe.question, capHe.label, capHe.screen).put("reply_lang", "he"))
+        assertTrue(inbox.next(Incoming.Reply::class.java) { it.inReplyTo == imgHe }.speech.contains("אדום"))
+
+        // George's voice: speak → PCM frames → speech_end, sent only while connected and never queued.
+        val say = conn.send(Messages.speak("Good evening, sir. All systems are ready.", personal = false), expectReply = false)
+        val first = inbox.next(Incoming.Speech::class.java) { it.inReplyTo == say }
+        assertEquals(24_000, first.rate); assertEquals("Good evening, sir.", first.text)
+        assertTrue(first.pcm.size == 9_600)
+        val done = inbox.next(Incoming.SpeechEnd::class.java) { it.inReplyTo == say }
+        assertTrue(done.ok); assertEquals(2, done.chunks)
+        val heb = conn.send(Messages.speak("שלום", personal = true), expectReply = false)
+        assertEquals("TTS_LANGUAGE", inbox.next(Incoming.SpeechEnd::class.java) { it.inReplyTo == heb }.code)
 
         // Rejected confirmation is reported, not executed.
         val close = conn.send(Messages.command("window.close", org.json.JSONObject().put("handle", 101)))

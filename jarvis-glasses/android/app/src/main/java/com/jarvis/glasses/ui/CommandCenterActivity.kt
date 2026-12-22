@@ -321,7 +321,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
 
     private fun describeLabel(id: String) {
         if (JarvisCore.assistant.busy && JarvisCore.assistant.view.phase != Phase.SPEAKING) return
-        if (JarvisCore.assistant.view.phase == Phase.SPEAKING) JarvisCore.speech.stopSpeaking()
+        if (JarvisCore.assistant.view.phase == Phase.SPEAKING) JarvisCore.voice.stop()
         bg.execute {
             val ev = if (id == "calendar" && CalendarSource.granted(this)) CcModel.nextEvent(this) else null
             val open = if (id == "reminders") JarvisCore.reminders.open() else emptyList()
@@ -458,7 +458,9 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 JarvisCore.setHandsFree(true); JarvisService.start(this)
             }
             "vision" -> p.visionAllowed = on
-            "voice" -> { p.speakReplies = on; if (!on) JarvisCore.speech.stopSpeaking() }
+            "voice" -> { p.speakReplies = on; if (!on) JarvisCore.voice.stop() }
+            "george" -> { p.pcVoice = on; JarvisCore.voice.stop(); JarvisCore.applyVoicePrefs() }
+            "voiceFallback" -> { p.phoneVoiceFallback = on; JarvisCore.applyVoicePrefs() }
             "notes" -> { p.watchNotifications = on; NotificationCenter.preferencesChanged(); if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
             "english" -> p.alwaysEnglish = on
             "alerts" -> p.proactiveAlerts = on
@@ -514,7 +516,10 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 openTab("command")
                 JarvisCore.command("memory.forget", JSONObject().put("id", mid), "memory", "Forget")
             }
-            "settings" -> if (id == "deleteHistory") AlertDialog.Builder(this, DIALOG)
+            "settings" -> if (id == "voiceTest") {
+                openTab("command")
+                JarvisCore.voiceTest()
+            } else if (id == "deleteHistory") AlertDialog.Builder(this, DIALOG)
                 .setMessage("Delete every stored notification from this phone? This cannot be undone.")
                 .setPositiveButton("Delete") { _, _ -> NotificationCenter.deleteHistory() }
                 .setNegativeButton("Keep", null).show()

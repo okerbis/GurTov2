@@ -30,6 +30,14 @@ BUILTIN_ALIASES: dict[str, str] = {
     "וואטסאפ": "whatsapp:", "whatsapp": "whatsapp:",
 }
 
+# English display names for built-in targets, so a Hebrew request still gets "Open Chrome on the PC?".
+DISPLAY_EN: dict[str, str] = {
+    "chrome": "Chrome", "msedge": "Edge", "winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint",
+    "notepad": "Notepad", "calc": "Calculator", "explorer": "File Explorer", "ms-settings:": "Settings",
+    "spotify:": "Spotify", "https://www.youtube.com": "YouTube", "https://mail.google.com": "Gmail",
+    "whatsapp:": "WhatsApp",
+}
+
 
 @dataclass
 class AppMatch:
@@ -37,6 +45,10 @@ class AppMatch:
     target: str
     score: float
     source: str  # "alias" | "config" | "start_menu"
+
+    @property
+    def display_en(self) -> str:
+        return DISPLAY_EN.get(self.target, self.name)
 
 
 def start_menu_dirs() -> list[Path]:

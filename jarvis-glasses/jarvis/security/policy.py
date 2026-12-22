@@ -96,6 +96,9 @@ class Pending:
             "confirmation_id": self.id,
             "action": self.action,
             "risk": self.risk.name,
+            # The text is in the session's reply language (British English by default); "summary_he" is kept
+            # under its old name for phones built before "summary" existed.
+            "summary": self.summary_he,
             "summary_he": self.summary_he,
             "expires_at": self.expires_at,
         }

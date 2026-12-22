@@ -26,12 +26,34 @@ from jarvis.runtime import build_runtime  # noqa: E402
 from jarvis.security.pairing import qr_payload  # noqa: E402
 from jarvis.security.tls import server_ssl_context  # noqa: E402
 from jarvis.simulate import ScriptedOllama  # noqa: E402
+from jarvis.voice.speech_out import SpeechService  # noqa: E402
+
+
+class ToneEngine:
+    """Stand-in for Kokoro in contract tests: 0.2 s of a 440 Hz tone per sentence (the protocol is what is tested)."""
+
+    name, voice, sample_rate = "tone", "bm_george", 24000
+
+    def ready(self) -> bool:
+        return True
+
+    def missing(self) -> list[str]:
+        return []
+
+    def synthesize(self, text: str) -> bytes:
+        import math
+        import struct
+
+        n = self.sample_rate // 5
+        return b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / self.sample_rate)))
+                        for i in range(n))
 
 
 async def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Config(data_dir=Path(tmp), ai=default_ai_config())
         rt = build_runtime(cfg, platform=FakePlatform(), http=ScriptedOllama())
+        rt.server.speech = SpeechService(ToneEngine())
         runner = web.AppRunner(rt.server.make_app())
         await runner.setup()
         site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=server_ssl_context(rt.cert_path, rt.key_path))
