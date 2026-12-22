@@ -1,7 +1,7 @@
 # Project state — JARVIS Glasses V1
 
 Updated 2026-12-21. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
-(Sprints 1–4 below; not merged yet).
+(Sprints 1–4 below; merged into the codex branch on 2026-12-22).
 
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.

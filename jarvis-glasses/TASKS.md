@@ -19,7 +19,7 @@
 | U-14 | Grant notification access (App info → ⋮ → Allow restricted settings if greyed out); pick the apps | Notification Hub |
 | U-15 | Allow calendar access; optionally allow exact alarms; install an English (UK) TTS voice | assistant, reminders, voice |
 | U-16 | Run the updated PC agent from this branch (for the Memory page and English replies) | `memory.list`, persona |
-| U-17 | Decide whether to merge `claude/happy-cannon-oelf0x` into `codex/jarvis-windows-validation` | branch policy |
+| U-17 | Done: merged (fast-forward) into `codex/jarvis-windows-validation`, CI passed | branch policy |
 
 ## Agent backlog (priority order)
 1. Triage the first phone run (U-13…U-16), then promote verified items in PROJECT_STATE.md.

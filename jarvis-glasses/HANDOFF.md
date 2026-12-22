@@ -8,7 +8,11 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 
 Branch `claude/happy-cannon-oelf0x`, based on `codex/jarvis-windows-validation` at `7d95a32` (fast-forward).
 Commits: `551a805` staging build + Command Center assets · `6c6389b` Android Command Center, notification hub,
-assistant core · `08ab984` PC agent vault/persona · docs commit after it. Not merged into the codex branch.
+assistant core · `08ab984` PC agent vault/persona · `966fd78` docs. Fast-forwarded into
+`codex/jarvis-windows-validation` on 2026-12-22 at the user's request; CI run 50976455575 passed there.
+**Caution:** CI builds the *debug* type, so its artifact from `966fd78` on is the new Command Center under the
+original package `com.jarvis.glasses` and would replace the known-working app. To keep that app, install the
+staging APK ("JARVIS Test") instead; the known-working artifact is from run 50876836830 (digest in TEST_REPORT.md).
 
 **Known-working app untouched.** The new build type `staging` produces `com.jarvis.glasses.test` ("JARVIS Test",
 0.2.0-test), which installs *beside* the CI debug APK (`com.jarvis.glasses`, digest in TEST_REPORT.md). The
