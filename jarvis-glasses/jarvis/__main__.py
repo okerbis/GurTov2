@@ -4,7 +4,8 @@ serve      start the desktop agent (TLS server + local viewer + pairing page)
 pair       show how to pair a phone (the server must be running)
 devices    list paired devices;  ``devices revoke <id>``
 token      issue a device token for an OpenAI-compatible client (e.g. CyanBridge)
-status     show configuration, AI provider cost tiers and Ollama reachability
+status     show configuration, AI provider cost tiers, Ollama reachability and the Claude Code sign-in
+ask        send one question through the configured free/local AI route (to test it)
 simulate   run an end-to-end demo with mock glasses and a simulated phone
 """
 
@@ -92,8 +93,50 @@ def cmd_status(args) -> int:
                         print("Ollama models:", [m["name"] for m in tags.get("models", [])])
                 except Exception as exc:  # noqa: BLE001
                     print(f"Ollama not reachable at {p.base_url}: {type(exc).__name__}. Start it with 'ollama serve'.")
+            if p.kind == "claude-code":
+                import tempfile
+
+                from .errors import JarvisError
+                provider = router.providers.get(p.name)
+                if provider is None:
+                    continue
+                try:   # sign-in check only: `claude auth status`, no model call, no usage
+                    exe = provider.executable()
+                    with tempfile.TemporaryDirectory() as cwd:
+                        await provider.check_auth(exe, cwd)
+                    state = "enabled" if p.enabled else "disabled in jarvis.toml"
+                    attested = "attested" if p.subscription_attested else "NOT attested (blocked)"
+                    print(f"Claude Code: signed in with a subscription ({exe}); {state}; {attested}.")
+                except JarvisError as exc:
+                    print(f"Claude Code: {exc.message}. {exc.action}")
 
     asyncio.run(probe())
+    return 0
+
+
+def cmd_ask(args) -> int:
+    from .ai import AIRouter, ChatMessage, ChatRequest
+    from .ai.http import AiohttpClient
+    from .errors import JarvisError
+    from .agent import chat_system
+
+    cfg = _cfg(args)
+    http = AiohttpClient()
+    router = AIRouter(cfg.ai, http, secret_lookup=cfg.secret)
+    req = ChatRequest(task="chat", system=chat_system(args.text, cfg.user.reply_language),
+                      messages=[ChatMessage("user", args.text)], max_tokens=300)
+    try:
+        async def once():
+            try:
+                return await router.generate(req)
+            finally:
+                await http.close()
+        res = asyncio.run(once())
+    except JarvisError as exc:
+        print(f"{exc.code}: {exc.message}")
+        print(json.dumps(exc.details, ensure_ascii=False, indent=2, default=str))
+        return 1
+    print(f"[{res.provider}/{res.model}, {res.latency_s:.1f} s]\n{res.text}")
     return 0
 
 
@@ -138,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_token)
     sub.add_parser("status").set_defaults(func=cmd_status)
     sub.add_parser("simulate").set_defaults(func=cmd_simulate)
+    p = sub.add_parser("ask", help="send one question through the AI route")
+    p.add_argument("text")
+    p.set_defaults(func=cmd_ask)
     p = sub.add_parser("hardware", help="show the latest glasses validation report")
     p.add_argument("report", nargs="?", help="path to a report JSON (default: latest saved)")
     p.set_defaults(func=cmd_hardware)

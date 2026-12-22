@@ -57,7 +57,7 @@ def test_check_ids_unique_and_no_firmware_checks():
 
 
 async def test_agent_saves_report(tmp_path):
-    from jarvis.agent import Agent, Session
+    from jarvis.agent import Agent
     from jarvis.desktop import DesktopController, FakePlatform
     from jarvis.memory import MemoryStore
     from jarvis.security import ConfirmationGate

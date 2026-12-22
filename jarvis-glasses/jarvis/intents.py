@@ -52,6 +52,7 @@ RULES: list[tuple[str, re.Pattern]] = [
                          r"(?P<target>.*)")),
     ("window.move", _rx(r"(?:העבר|תעביר|move|put)(?: את)?(?: ה)?(?: the| this| that)?\s*(?:חלון|window)\s*"
                         r"(?P<target>.*)")),
+    ("window.move", _rx(r"(?:העבר|תעביר|move|put|send)\s+(?:it|this|that|אותו|אותה)\s+(?P<target>.+)")),
     ("desktop.find_file", _rx(r"(?:חפש|תחפש|מצא|תמצא|find|search(?: for)?|look for)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?"
                               r"(?:my |the |a )?(?:קובץ|קבצים|file|files|document)\s*(?:called |named )?"
                               r"(?P<query>.+)")),

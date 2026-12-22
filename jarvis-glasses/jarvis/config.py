@@ -53,6 +53,11 @@ class ProviderConfig:
     # Cloud providers only: may photos / memory excerpts be sent? Off by
     # default because free tiers may use submitted data to improve products.
     allow_personal_data: bool = False
+    # kind "claude-code" only: the user confirms Claude Code is signed in with their Claude subscription (not an API
+    # key) and that extra usage is switched off on claude.ai. Without it the provider is blocked.
+    subscription_attested: bool = False
+    # kind "claude-code" only: the CLI to run (default "claude" on PATH).
+    command: str = ""
     # Optional operator declaration ("local" | "free" | "paid"). It can only
     # make a provider *more* restricted, never less.
     declared_tier: str = ""
@@ -166,11 +171,21 @@ def default_ai_config() -> AIConfig:
                 rpm=5,
                 rpd=100,
             ),
+            ProviderConfig(
+                name="claude-subscription",
+                kind="claude-code",
+                enabled=False,  # opt-in: see docs/INTELLIGENCE.md
+                models={"chat": "sonnet", "plan": "haiku"},
+                rpm=6,
+                rpd=150,
+                timeout_s=90.0,
+            ),
             ProviderConfig(name="openai-api", kind="openai", enabled=False),
             ProviderConfig(name="anthropic-api", kind="anthropic", enabled=False),
         ],
         routes={
-            "chat": ["ollama", "gemini-free"],
+            "chat": ["ollama", "claude-subscription", "gemini-free"],
+            "plan": ["ollama", "claude-subscription", "gemini-free"],
             "vision": ["ollama", "gemini-free"],
         },
     )

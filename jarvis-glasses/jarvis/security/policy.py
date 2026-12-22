@@ -55,6 +55,8 @@ ACTION_RISK: dict[str, Risk] = {
     "window.focus": Risk.SENSITIVE,
     "transfer.receive": Risk.SENSITIVE,
     "transfer.send_to_phone": Risk.SENSITIVE,
+    # one confirmation for a whole multi-step plan (its steps are SAFE or SENSITIVE only, see planner.py)
+    "plan.run": Risk.SENSITIVE,
     # destructive
     "window.close": Risk.DESTRUCTIVE,
     "memory.forget": Risk.DESTRUCTIVE,
@@ -104,6 +106,20 @@ class Pending:
         }
 
 
+@dataclass
+class PlanGrant:
+    """Approval of one plan: each listed action may run once, within the time limit, without asking again."""
+
+    actions: list[str]
+    expires_at: float
+
+    def consume(self, action: str, now: float) -> bool:
+        if now > self.expires_at or action not in self.actions:
+            return False
+        self.actions.remove(action)
+        return True
+
+
 class ConfirmationGate:
     def __init__(self, ttl_s: int = 60, auto_approve: list[str] | None = None, deny: list[str] | None = None,
                  audit_path: Path | None = None, clock=time.time):
@@ -129,11 +145,14 @@ class ConfirmationGate:
             raise permission_denied(action, "forbidden by policy")
 
     async def authorize(self, action: str, summary_he: str, params: dict[str, Any], device_id: str,
-                        ask: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+                        ask: Callable[[dict[str, Any]], Awaitable[None]], grant: PlanGrant | None = None) -> None:
         """Return when allowed; raise PERMISSION_DENIED when refused, expired or forbidden."""
         self.check_allowed(action)
         if not self.needs_confirmation(action):
             self._log(action, "auto", device_id, params)
+            return
+        if grant is not None and grant.consume(action, self._clock()):
+            self._log(action, "plan-approved", device_id, params)
             return
         loop = asyncio.get_running_loop()
         now = self._clock()
@@ -160,6 +179,18 @@ class ConfirmationGate:
                 action="Ask again and approve the confirmation if you want it to run.",
                 details={"action": action, "confirmation_id": p.id},
             )
+
+    async def authorize_plan(self, actions: list[str], summary: str, device_id: str,
+                             ask: Callable[[dict[str, Any]], Awaitable[None]]) -> PlanGrant:
+        """One question for the whole plan; only SAFE and SENSITIVE steps can be granted this way."""
+        for a in actions:
+            self.check_allowed(a)
+            if risk_of(a) > Risk.SENSITIVE:
+                raise permission_denied(a, "destructive or external actions are confirmed one at a time")
+        needs = [a for a in actions if self.needs_confirmation(a)]
+        if needs:
+            await self.authorize("plan.run", summary, {"steps": ",".join(actions)}, device_id, ask)
+        return PlanGrant(list(needs), self._clock() + 300)
 
     def resolve(self, confirmation_id: str, approved: bool, device_id: str = "") -> bool:
         p = self.pending.get(confirmation_id)

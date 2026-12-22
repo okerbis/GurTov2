@@ -50,7 +50,8 @@ color_vision = "unknown"  # "protan" | "deutan" | "tritan" | "unknown" — tailo
 # --- AI providers -----------------------------------------------------------------------------------
 # Local first. Paid APIs cannot be enabled: unknown or paid kinds are hard-blocked in code.
 [ai.routes]
-chat = ["ollama", "gemini-free"]
+chat = ["ollama", "claude-subscription", "gemini-free"]
+plan = ["ollama", "claude-subscription", "gemini-free"]   # multi-step requests the phrase rules can't split
 vision = ["ollama", "gemini-free"]
 
 [[ai.providers]]
@@ -72,3 +73,20 @@ models = { chat = "gemini-2.5-flash", vision = "gemini-2.5-flash" }
 rpm = 5
 rpd = 100
 allow_personal_data = false   # true would allow your photos/notes to be sent to Google
+
+[[ai.providers]]
+# Claude through YOUR Claude Code sign-in (Pro/Max subscription). See docs/INTELLIGENCE.md before enabling.
+# JARVIS runs the official `claude` CLI on this PC with API-key variables removed, checks `claude auth status`
+# is a subscription sign-in, and stops a run whose init line reports an API key.
+name = "claude-subscription"
+kind = "claude-code"
+enabled = false
+# true = you confirm: `claude` is signed in with your Claude subscription (not an API key / Console account)
+# and "extra usage" is OFF on claude.ai (Settings > Usage), so the plan's limit is a hard stop, never a charge.
+subscription_attested = false
+command = "claude"                       # or the full path to claude.exe / claude.cmd
+models = { chat = "sonnet", plan = "haiku" }
+rpm = 6
+rpd = 150                                # JARVIS's own cap, well inside a personal plan
+timeout_s = 90
+allow_personal_data = false              # true would send your Memory Vault notes to Anthropic with questions

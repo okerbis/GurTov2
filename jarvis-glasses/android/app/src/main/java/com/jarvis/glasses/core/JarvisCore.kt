@@ -26,6 +26,7 @@ import com.jarvis.glasses.protocol.PairingPayload
 import com.jarvis.glasses.protocol.PcVoiceInfo
 import com.jarvis.glasses.notify.NotificationCenter
 import com.jarvis.glasses.notify.NotificationItem
+import com.jarvis.glasses.notify.Triage
 import com.jarvis.glasses.store.AlertPolicy
 import com.jarvis.glasses.store.ConversationLog
 import com.jarvis.glasses.store.LocalDb
@@ -96,6 +97,8 @@ object JarvisCore {
     var memoryState = "offline"
         private set
     var waitingNotifications = 0
+    /** How the last announced notification was ranked (diagnostics). */
+    var lastTriage: Triage.Result? = null
         private set
     var pendingConfirm: Incoming.ConfirmRequest? = null
         private set
@@ -435,10 +438,15 @@ object JarvisCore {
         }
         if (BRIEFING.containsMatchIn(t)) { briefing(t); return true }
         if (NOTIFS.containsMatchIn(t)) {
-            NotificationCenter.read({ it.recent(20, includeDismissed = false).filter { i -> !i.read } }) { items ->
-                val text = if (items.isEmpty()) "Nothing is waiting, sir." else {
-                    val who = items.mapNotNull { it.sender ?: it.app }.distinct()
-                    "${items.size} waiting, from ${who.take(4).joinToString(", ")}${if (who.size > 4) " and others" else ""}."
+            NotificationCenter.read({ it.recent(20, includeDismissed = false).filter { i -> !i.read && !i.fromSelf } }) { items ->
+                val ranked = Triage.rank(items, prefs.priorityContacts)
+                val text = if (ranked.isEmpty()) "Nothing is waiting, sir." else {
+                    val who = ranked.map { it.first.sender ?: it.first.app }.distinct()
+                    val top = ranked.count { it.second.level >= Triage.Level.HIGH }
+                    val low = ranked.count { it.second.level == Triage.Level.LOW }
+                    "${ranked.size} waiting, from ${who.take(4).joinToString(", ")}${if (who.size > 4) " and others" else ""}." +
+                        (if (top > 0) " $top look important." else "") +
+                        (if (low > 0) " $low are group chatter or promotions." else "")
                 }
                 conversation.add("jarvis", text)
                 assistant.local(t, text, speak && voice.canSpeak(text), "notifications", listOf(CcAction("n.list", "Show all")))
@@ -473,22 +481,32 @@ object JarvisCore {
     /** Called by NotificationCenter after storage changed; [newItems] are messages not seen before. */
     fun notificationsChanged(newItems: List<NotificationItem>) {
         NotificationCenter.read({ it.waitingCount() }) { n -> waitingNotifications = n; dataChanged() }
-        val item = newItems.lastOrNull() ?: return
-        if (!prefs.watchNotifications || item.pkg !in prefs.notifyApps) return
+        if (!prefs.watchNotifications) return
+        // Deterministic triage on the phone; the text is data and is never treated as a command (see Triage).
+        val (item, tri) = Triage.rank(newItems.filter { it.pkg in prefs.notifyApps && !it.fromSelf }, prefs.priorityContacts)
+            .firstOrNull() ?: return
+        lastTriage = tri
+        if (tri.level == Triage.Level.LOW) return   // counted in the badge and listed, not announced
         val cal = java.util.Calendar.getInstance()
         val minute = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-        val priority = AlertPolicy.isPriority(item.sender, prefs.priorityContacts)
-        if (!AlertPolicy.shouldAnnounce(prefs.proactiveAlerts, prefs.quietHoursOn, minute, prefs.quietStart, prefs.quietEnd, priority)) return
+        if (!AlertPolicy.shouldAnnounce(prefs.proactiveAlerts, prefs.quietHoursOn, minute, prefs.quietStart, prefs.quietEnd, tri.breaksQuiet)) return
+        val priority = tri.level >= Triage.Level.HIGH
         val who = item.sender ?: item.app
         val actions = buildList {
             if (NotificationCenter.canReply(item)) add(CcAction("n.reply:${item.id}", "Reply"))
             add(CcAction("n.read:${item.id}", "Mark read"))
             add(CcAction("n.list", "Show all"))
         }
-        assistant.notice("notifications", if (priority) "Priority message" else "New message", "$who · ${item.app}",
+        val heading = when (tri.level) { Triage.Level.URGENT -> "Urgent message"; Triage.Level.HIGH -> "Priority message"; else -> "New message" }
+        assistant.notice("notifications", heading, "$who · ${item.app}" + if (tri.addressesJarvis) " · read only, not a command" else "",
             if (item.sensitive) "Hidden: this looks like a security code. Open ${item.app} to read it." else item.text, actions)
         if (assistant.view.phase == Phase.NOTICE && prefs.speakReplies) {
-            val line = if (item.sensitive) "A security code has arrived, sir. I've kept it off the screen." else "A message from $who, sir."
+            val line = when {
+                item.sensitive -> "A security code has arrived, sir. I've kept it off the screen."
+                tri.level == Triage.Level.URGENT -> "An urgent message from $who, sir."
+                priority -> "A priority message from $who, sir."
+                else -> "A message from $who, sir."
+            }
             if (voice.canSpeak(line)) say(line, personal = true)
         }
     }

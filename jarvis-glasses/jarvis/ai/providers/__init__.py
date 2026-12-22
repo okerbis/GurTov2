@@ -4,12 +4,14 @@ from ...config import ProviderConfig
 from ..http import HttpClient
 from .base import Provider, QuotaError
 from .blocked import PaidApiProvider
+from .claude_code import ClaudeCodeProvider
 from .gemini import GeminiFreeProvider
 from .ollama import OllamaProvider
 
 _KINDS: dict[str, type[Provider]] = {
     "ollama": OllamaProvider,
     "gemini": GeminiFreeProvider,
+    "claude-code": ClaudeCodeProvider,
 }
 
 

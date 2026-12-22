@@ -16,7 +16,7 @@ from jarvis.intents import parse
 from jarvis.memory import MemoryStore
 from jarvis.persona import ERRORS_EN, PHRASES, Persona, is_serious, stock_phrases
 from jarvis.security import ConfirmationGate
-from jarvis.vision import ImagePipeline, encode_jpeg
+from jarvis.vision import ImagePipeline
 
 HEBREW = re.compile(r"[\u0590-\u05FF]")
 
