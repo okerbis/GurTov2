@@ -2,6 +2,10 @@
 
 ## 2026-12-22 · Staging 0.2.1-test
 
+Build 690a1b4, [CI run 50981919982](https://github.com/okerbis/GurTov2/actions/runs/50981919982): 72 staging JVM tests passed, two Python contract tests skipped (no JARVIS_PYTHON). APK signature and package ID verified. Linux Python suite 246 passed, simulation and golden checks passed.
+Downloaded artifact digest matched GitHub. Extracted JARVIS-Test-0.2.1.apk (9,937,865 bytes), SHA-256 dace83e6ae53a9af2cc5c864f63ef43f655b2891da8b78f2b8985544576f9d41.
+
+
 Added JVM regression cases for selection, secret filtering, group destinations, echo matching and reminder state. CI now checks the staging application ID and signature. Device tests pending for permissions, silent hours, reply action changes and Done. Original app pairing/status/Chrome confirmed by user.
 
 ## Sprints 1–4 on `claude/happy-cannon-oelf0x` · 2026-12-21 (Linux container)

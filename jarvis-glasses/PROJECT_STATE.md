@@ -8,6 +8,9 @@ Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a
 
 ## 2026-12-22 · Windows validation branch
 
+Build 690a1b4, [CI run 50981919982](https://github.com/okerbis/GurTov2/actions/runs/50981919982): 72 staging JVM tests passed, two Python contract tests skipped (no JARVIS_PYTHON). APK signature and package ID verified. Linux Python suite 246 passed, simulation and golden checks passed.
+
+
 Original phone pairing, status and Chrome launch user-confirmed. Staging 0.2.1-test adds opt-in app selection, pre-storage filtering, reply revalidation and reminder posted state independent of completion. Pending device validation including Android notification behaviour and database upgrade.
 
 ## Phase 1 — Environment audit

@@ -7,12 +7,12 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 > This folder is self-contained. The repository root holds an unrelated project (Pawtrack), which is
 > left untouched.
 
-## Status at a glance (2026-12-21)
+## Status at a glance (2026-12-22)
 
 | | |
 |---|---|
-| PC agent (Python) | implemented; 236 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and corrected simulation passed |
-| Android app (Kotlin) | implemented; 40 JVM tests pass (incl. a contract test against the real PC server); APK builds; **not yet run on the phone** |
+| PC agent (Python) | implemented; 246 tests pass; end-to-end simulation passes; Windows read-only checks, test-window placement and corrected simulation passed |
+| Android app (Kotlin) | original app pairing, status and Chrome launch confirmed by user. Separate JARVIS Test 0.2.1-test pending phone validation |
 | Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
 
@@ -76,14 +76,13 @@ Allow Python through Windows Firewall on **Private** networks when asked.
 
 ### Phone
 
-On the validation branch, the JARVIS Android debug workflow targets the public
-repository on a standard Linux runner. Check a successful run for the debug APK
-archive (three days). Each fresh runner signs with a new debug key. An update
-from a different key may require uninstalling the old build and losing local
-app data. Keep pairing codes private.
+Keep the original JARVIS installed. CI on the validation branch now publishes a staging APK
+for three days, signed with an ephemeral debug key. It installs separately as JARVIS Test.
+If an older Test build has a conflicting signature, preserve its data before considering removal.
+Keep pairing codes private.
 
-Install `android/app/build/outputs/apk/debug/app-debug.apk` (build: `cd android && ./gradlew :app:assembleDebug`),
-tap **סריקת קוד צימוד** and scan the QR code. Then try "מה הצבע?" (uses the phone camera until the glasses
+Install the staging APK (local build: `cd android && ./gradlew :app:assembleStaging`).
+Open JARVIS Test → Settings → Advanced tools, tap **סריקת קוד צימוד** and scan the QR code. Then try "מה הצבע?" (uses the phone camera until the glasses
 are connected).
 
 ### Try everything without hardware

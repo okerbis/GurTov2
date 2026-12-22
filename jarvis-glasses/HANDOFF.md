@@ -6,6 +6,9 @@ Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
 
 ## 2026-12-22 · JARVIS Test 0.2.1-test (supersedes earlier install instructions)
 
+Build 690a1b4, [CI run 50981919982](https://github.com/okerbis/GurTov2/actions/runs/50981919982): 72 staging JVM tests passed, two Python contract tests skipped (no JARVIS_PYTHON). APK signature and package ID verified. Linux Python suite 246 passed, simulation and golden checks passed.
+
+
 CI builds only staging (com.jarvis.glasses.test). Keep the original JARVIS installed. A prior Test build may have a different debug signer. Do not remove any app without checking its data first.
 The user verified pairing, a status request and opening Chrome on the original app. Repeat on Test with a separate pairing. No glasses or Test device verification yet.
 Choose WhatsApp in Settings → Notification apps before granting listener access. Confirm only test messages. Check group destination, updated notification rejection and silent reminders that remain open until Done. Filtering is heuristic. Existing selections persist.
