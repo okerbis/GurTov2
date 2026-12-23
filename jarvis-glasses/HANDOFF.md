@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-23 · Dedicated Owner ID research workstream
+
+Run in parallel with gesture integration. Investigate documented ownership provisioning, official pairing/account recovery, public protocol implementations and related hardware families. Compare identifier semantics, firmware compatibility and evidence quality. Explore independent camera integration alternatives, including user-consented Android screen capture where supported. Deliver ranked hypotheses, source links, reversible validation steps, risks and prerequisites. No vendor/developer contact, credential guessing, firmware flashing or changes to the working pairing. Keep research separate from production changes and distinguish confirmed results from hypotheses.
+
 ## 2026-12-23 · Latest real-device results and next sprint (supersedes older unverified statements)
 
 User reports Lens Lab 0.3.0 button test **worked** on XK One Pro 18, E13C-3, firmware 1.0.0, Bluetooth name xk one_9EE3, LensMoo. Exact key codes, gesture mapping, locked-screen/background behavior and exclusive media routing remain unverified. Earlier imported-image color speech worked; earlier button test did not and gestures triggered music. User also reported George voice and notification reading working. SPP probe passed before owner authentication; Device ID did not establish authorization. Official app live preview reportedly works offline. Direct camera access remains unverified.
