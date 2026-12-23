@@ -66,6 +66,8 @@ def bench(engine: KokoroEngine, rounds: int) -> dict:
         for i, sentence in enumerate(SENTENCES):
             t0 = time.perf_counter()
             pcm = engine.synthesize(sentence)
+            if not pcm:
+                return {"variant": engine.variant, "error": "no PCM returned"}
             dt = time.perf_counter() - t0
             if i in (1, 2):  # typical opening sentences of a reply
                 firsts.append(dt)
@@ -99,13 +101,17 @@ def main() -> int:
         "",
         f"{'variant':8} {'load_s':>7} {'first_s':>8} {'rtf':>6} {'audio_s':>8}",
     ]
+    succeeded = False
     wav_written = False
     for v in variants:
         res = bench(KokoroEngine(directory, v, threads=args.threads), args.rounds)
+        if "error" not in res and not any(res["pcm"]):
+            res["error"] = "empty or silent audio"
         if "error" in res:
             lines.append(f"{v:8} error: {res['error']}")
             continue
         lines.append(f"{v:8} {res['load_s']:7.2f} {res['first_s']:8.3f} {res['rtf']:6.3f} {res['audio_s']:8.1f}")
+        succeeded = True
         if args.wav and not wav_written:
             with wave.open(str(args.wav), "wb") as w:
                 w.setnchannels(1)
@@ -119,7 +125,7 @@ def main() -> int:
     print(report)
     args.out.write_text(report + "\n", encoding="utf-8")
     print(f"\nWrote {args.out.resolve()}" + (f" and {args.wav.resolve()}" if wav_written else ""))
-    return 0
+    return 0 if succeeded else 1
 
 
 if __name__ == "__main__":

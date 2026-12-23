@@ -108,9 +108,10 @@ class KokoroEngine:
         """Files or packages still needed, in words the setup script can print."""
         out = [p.name for p in (self.model_path, self.voices_path) if not p.exists()]
         try:
+            import onnxruntime
+            onnxruntime.disable_telemetry_events()
             import kokoro_onnx  # noqa: F401
-            import onnxruntime  # noqa: F401
-        except ImportError:
+        except (ImportError, OSError, AttributeError):
             out.append("python package kokoro-onnx (pip install -e .[tts])")
         return out
 

@@ -1,10 +1,16 @@
 # Project state — JARVIS Glasses V1
 
-Updated 2026-12-22. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
+Updated 2026-12-23. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
 (Sprints 1–4 below; merged into the codex branch on 2026-12-22).
 
 Legend: **Implemented** = code exists · **Tested** = automated tests pass (in a Linux container) ·
 **Simulated** = exercised only with mocks/simulators · **Unverified** = never run on the real device/OS.
+
+## 2026-12-23 · Windows voice setup recovery
+
+Python 3.15 rejected the requested Kokoro package on the PC. Run VOICE_SETUP.cmd once, then VOICE_SERVER.cmd --pair for Full 0.3.0. The original .venv stays separate. See docs/VOICE.md.
+The setup checks for non-silent PCM. ONNX telemetry is disabled via the runtime API before loading Kokoro. The first Claude subscription check now also runs during the first 900 seconds of uptime.
+Linux Python 3.12: 324 passed, simulation and golden checks passed. Real model test excluded. Local audio benchmark blocked by telemetry review. Windows setup, real playback and network behaviour remain unverified.
 
 ## 2026-12-22 · Sprint 5 · 0.3.0 (claude/happy-cannon-oelf0x)
 

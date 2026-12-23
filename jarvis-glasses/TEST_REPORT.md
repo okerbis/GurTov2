@@ -1,5 +1,11 @@
 # Test report
 
+## 2026-12-23 · Windows voice setup recovery
+
+Python 3.15 rejected the requested Kokoro package on the PC. Run VOICE_SETUP.cmd once, then VOICE_SERVER.cmd --pair for Full 0.3.0. The original .venv stays separate. See docs/VOICE.md.
+The setup checks for non-silent PCM. ONNX telemetry is disabled via the runtime API before loading Kokoro. The first Claude subscription check now also runs during the first 900 seconds of uptime.
+Linux Python 3.12: 324 passed, simulation and golden checks passed. Real model test excluded. Local audio benchmark blocked by telemetry review. Windows setup, real playback and network behaviour remain unverified.
+
 ## 2026-12-22 · Sprint 5 (0.3.0): George voice, English replies, notification access, intelligence
 
 Linux container (4-core Xeon 2.3 GHz, Python 3.13, JDK 21, Android SDK 35). Nothing below ran on the user's PC,

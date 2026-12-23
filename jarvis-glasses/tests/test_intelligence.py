@@ -330,3 +330,17 @@ def test_claude_provider_is_off_by_default():
     claude = next(p for p in cfg.providers if p.kind == "claude-code")
     assert not claude.enabled and not claude.subscription_attested and not claude.allow_personal_data
     assert "claude-subscription" in cfg.routes["chat"] and "claude-subscription" not in cfg.routes["vision"]
+
+async def test_subscription_check_on_fresh_boot(fake_claude, monkeypatch):
+    from types import SimpleNamespace
+    from jarvis.ai.providers import claude_code
+    exe, calls = fake_claude
+    clock = [0.0]
+    monkeypatch.setattr(claude_code, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    provider = router_for(claude_cfg(exe)).providers["claude-subscription"]
+    await provider.check_auth(str(exe), str(exe.parent))
+    await provider.check_auth(str(exe), str(exe.parent))
+    assert len(calls()) == 1
+    clock[0] = 900.0
+    await provider.check_auth(str(exe), str(exe.parent))
+    assert len(calls()) == 2

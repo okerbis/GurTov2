@@ -20,7 +20,7 @@
 | U-15 | Allow calendar access; optionally allow exact alarms; install an English (UK) TTS voice | assistant, reminders, voice |
 | U-16 | Run the updated PC agent from this branch (for the Memory page and English replies) | `memory.list`, persona |
 | U-17 | Done: merged (fast-forward) into `codex/jarvis-windows-validation`, CI passed | branch policy |
-| U-18 | On the PC: pull the branch, run `VOICE_SETUP.cmd`, restart `python -m jarvis serve`; share `voice-benchmark.txt` privately | George voice + CPU benchmark |
+| U-18 | On the PC: pull the branch, run `VOICE_SETUP.cmd`, start `VOICE_SERVER.cmd --pair`; share `voice-benchmark.txt` privately | George voice + CPU benchmark |
 | U-19 | Keep JARVIS Test 0.2.2. Install **JARVIS Full** with `adb install` (docs/NOTIFICATION_ACCESS.md), pair it, then grant notification access and pick apps | notification access without Play Protect blocks |
 | U-20 | In JARVIS Full: Settings → "Speak a test line"; check George plays on the phone and through Bluetooth; try PC off → phone voice | voice validation |
 | U-21 | Optional AI: install Ollama + a local model, **or** Claude Code signed in with your subscription, extra usage off, then `enabled`/`subscription_attested` in jarvis.toml (docs/INTELLIGENCE.md); run `python -m jarvis status` | real conversation |

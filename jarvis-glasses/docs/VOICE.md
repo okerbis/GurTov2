@@ -31,10 +31,9 @@ Hebrew is never sent to Kokoro (the British voice cannot pronounce it); the phon
 VOICE_SETUP.cmd
 ```
 
-It installs `kokoro-onnx` and `onnxruntime` into this project's `.venv` only, downloads the model
-(`tools/fetch_kokoro.py`, SHA-256 checked, into `%LOCALAPPDATA%\Jarvis\models\kokoro`), benchmarks `bm_george`
-on this CPU and writes a sample WAV. No administrator rights, nothing system-wide, no paid service. Restart
-`python -m jarvis serve`; the log says `PC voice: kokoro bm_george ready`.
+This uses a separate Python 3.12 environment in %LOCALAPPDATA%\\Jarvis\\voice-py312. When the launcher Python is not 3.12 it installs uv in a temporary environment and downloads a managed 3.12 runtime under Jarvis\\python-runtimes. Keep both folders. The original .venv stays unchanged.
+Setup installs the Windows and voice extras, verifies the fp16 model and checks the sample for non-silent audio. The runtime telemetry API is disabled before model loading. Network behaviour on Windows is unverified.
+Start the voice-enabled server with VOICE_SERVER.cmd --pair for a new pairing or VOICE_SERVER.cmd afterwards. Stop any earlier server first.
 
 On the phone: Settings → "George voice from the PC" (default on) and "Speak a test line".
 

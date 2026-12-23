@@ -1,8 +1,14 @@
 # Handoff
 
-Last update: 2026-12-22 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
+Last update: 2026-12-23 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
 `claude/happy-cannon-oelf0x` (Sprints 1–5, see below). No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.
+
+## 2026-12-23 · Windows voice setup recovery
+
+Python 3.15 rejected the requested Kokoro package on the PC. Run VOICE_SETUP.cmd once, then VOICE_SERVER.cmd --pair for Full 0.3.0. The original .venv stays separate. See docs/VOICE.md.
+The setup checks for non-silent PCM. ONNX telemetry is disabled via the runtime API before loading Kokoro. The first Claude subscription check now also runs during the first 900 seconds of uptime.
+Linux Python 3.12: 324 passed, simulation and golden checks passed. Real model test excluded. Local audio benchmark blocked by telemetry review. Windows setup, real playback and network behaviour remain unverified.
 
 ## 2026-12-22 · Sprint 5 · 0.3.0: George voice, British English, notification access, intelligence (Claude Code)
 
@@ -18,7 +24,7 @@ input. Problem: replies in Hebrew with a female Android voice; the earlier full 
   and stream 24 kHz PCM per sentence (`speak` → `speech` … → `speech_end`). Phone: `voice/VoiceRouter.kt`,
   `AudioTrackSink.kt`, `VoicePick.kt`. One voice per line, phone TTS held while PC audio plays, fallback to the
   phone's English voice after 5 s without audio (switchable), stock phrases cached on the PC, personal lines never.
-  Setup: `VOICE_SETUP.cmd` (project `.venv` only; model SHA-256 checked). Benchmark: `tools/tts_benchmark.py`.
+  Setup: `VOICE_SETUP.cmd` (private Python 3.12 environment; model SHA-256 checked). Benchmark: `tools/tts_benchmark.py`.
 * **British English**: `reply_language = "en-GB"` default; every PC phrase, error (`message_en`) and confirmation
   (`summary`) has English; phone local lines, reminders and announcements in English; app names in English
   (`DISPLAY_EN`); time/date intents; English phrasings for commands. Hebrew input still understood. No sarcasm in
@@ -35,7 +41,7 @@ input. Problem: replies in Hebrew with a female Android voice; the earlier full 
   text addressing JARVIS is flagged and never executed.
 
 ### Install and try
-1. **PC**: `git pull` this branch → `VOICE_SETUP.cmd` → `.venv\Scripts\python.exe -m jarvis serve`. The log shows
+1. **PC**: `git pull` this branch → `VOICE_SETUP.cmd` → `VOICE_SERVER.cmd`. The log shows
    `PC voice: kokoro bm_george ready`. Share `voice-benchmark.txt` privately.
 2. **Phone, keep JARVIS Test 0.2.2.** Install **JARVIS-Full-0.3.0.apk** with `adb install` (USB or wireless
    debugging; steps in docs/NOTIFICATION_ACCESS.md). It installs beside Test; pair it from Settings → Advanced tools.

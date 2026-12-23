@@ -87,7 +87,7 @@ Install the staging APK (local build: `cd android && ./gradlew :app:assembleStag
 Notification access lives in the separate **JARVIS Full** build, installed over USB/Wi-Fi debugging with
 `adb install`: see [docs/NOTIFICATION_ACCESS.md](docs/NOTIFICATION_ACCESS.md).
 
-For George's voice run `VOICE_SETUP.cmd` once on the PC ([docs/VOICE.md](docs/VOICE.md)).
+For George's voice run `VOICE_SETUP.cmd` once on the PC and start with `VOICE_SERVER.cmd --pair` ([docs/VOICE.md](docs/VOICE.md)).
 Open JARVIS Test → Settings → Advanced tools, tap **סריקת קוד צימוד** and scan the QR code. Then try "מה הצבע?" (uses the phone camera until the glasses
 are connected).
 

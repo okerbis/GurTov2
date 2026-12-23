@@ -78,7 +78,7 @@ class ClaudeCodeProvider(Provider):
     def __init__(self, config, http, secret_lookup=lambda name: None):
         super().__init__(config, http, secret_lookup)
         self._lock = asyncio.Lock()
-        self._auth_ok_at = 0.0
+        self._auth_ok_at: float | None = None
         self.blocked_reason = ""
         self.last: dict[str, Any] = {}
 
@@ -171,7 +171,7 @@ class ClaudeCodeProvider(Provider):
                               action="Remove API keys from Claude Code's settings and sign in with your subscription.")
 
     async def check_auth(self, exe: str, cwd: str) -> None:
-        if time.monotonic() - self._auth_ok_at < 900:
+        if self._auth_ok_at is not None and time.monotonic() - self._auth_ok_at < 900:
             return
         code, out, err = await self._run([exe, "auth", "status", "--json"], b"", 20, cwd)
         try:
