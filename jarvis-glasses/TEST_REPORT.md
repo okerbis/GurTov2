@@ -1,5 +1,15 @@
 # Test report
 
+## 2026-12-23 · Lens Lab 0.1.0
+
+* Standalone APK built using JDK 17 and Android build-tools 35.0.0. Signature verified by apksigner;
+  manifest checked for Bluetooth-only permissions and a separate package. No physical installation tested.
+* 19 glasses JVM tests passed including prefix-only probe, timeout stage, authorization gate, fragment
+  reconstruction, invalid length rejection and simulated start/packet/confirmed stop. No hardware claims.
+* Python suite 324 passed, 1 skipped. Android staging assembly succeeded. 103 Android JVM tests passed including both Python contract tests.
+* USB helper PowerShell body exercised with simulated PnP snapshots for added and unchanged devices.
+  Windows cmd, real USB, SPP, media codec rendering, camera shutdown and firmware compatibility unverified.
+
 ## 2026-12-23 · Windows voice setup recovery
 
 Python 3.15 rejected the requested Kokoro package on the PC. Run VOICE_SETUP.cmd once, then VOICE_SERVER.cmd --pair for Full 0.3.0. The original .venv stays separate. See docs/VOICE.md.

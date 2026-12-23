@@ -54,6 +54,10 @@
         android:theme="@android:style/Theme.Material.Light.DarkActionBar"
         tools:targetApi="35">
 
+        <activity android:name=".ui.LensLabActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+
         <!-- Command Center (Sprint 1): the launcher screen. -->
         <activity
             android:name=".ui.CommandCenterActivity"

@@ -3,7 +3,7 @@
  *
  * Behaviour ported from CyanBridge pull request #32 (LensMooSession.kt, LensMooPhotoFlow.kt,
  * LensMooCameraStop.kt) in FerSaiyan/Alternative-HeyCyan-App-and-SDK, Apache License 2.0.
- * Changes: transport abstraction, no live video, no Android logging, explicit Hebrew errors.
+ * Changes: transport abstraction, opt-in lab preview, no Android logging, explicit Hebrew errors.
  * Upstream validated this on XKOENPRO-12 firmware 1.0.2; it is NOT yet verified on the user's unit.
  */
 package com.jarvis.glasses.glasses
@@ -115,18 +115,47 @@ class LensMooSession(
         if (!data.contentEquals(byteArrayOf(0))) throw GlassesException("המשקפיים דחו את הפעולה")
     }
 
+    // Use only the normal device-identification prefix. Never authorize an owner here.
+    private fun identifyDevice(stage: (String) -> Unit) {
+        stage("0001")
+        request("0001", ascii(61), 3)
+        stage("0002")
+        val prefix = ascii(14); val seed = ascii(2); val challenge = ascii(32)
+        val auth = prefix + seed + LensMooProtocol.crypt(((seed[0].toInt() and 255) shl 8) or (seed[1].toInt() and 255), challenge) + ascii(16)
+        if (!LensMooProtocol.verify(auth, request("0002", auth, 3))) {
+            throw GlassesException("אימות המשקפיים נכשל: ייתכן שאלה אינם משקפי LensMoo/XKOENPRO")
+        }
+        stage("7100")
+        request("7100")
+    }
+
+    fun probe(stage: (String) -> Unit) = synchronized(operations) {
+        try { identifyDevice(stage) } finally { close() }
+    }
+
+    @Volatile private var authorized = false
+    private class Stream(val deliver: (ByteArray) -> Unit, val video: LensMooVideo = LensMooVideo())
+    @Volatile private var stream: Stream? = null
+
+    fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean) = synchronized(operations) {
+        check(authorized && isOpen && stream == null)
+        if (!active()) return@synchronized
+        stream = Stream(deliver)
+        try {
+            ok(request("5720", byteArrayOf(1), 3))
+            while (active()) { alive(); Thread.sleep(2) }
+        } finally {
+            stream = null
+            try { confirmCameraIdle() } finally { close() }
+        }
+    }
+
     /** Handshake order from PR #32. [ownerId] must match the glasses' owner record. */
     fun handshake(ownerId: String): Info = synchronized(operations) {
         val owner = ownerId.toByteArray()
         require(owner.size in 1..255) { "Owner ID length" }
         try {
-            request("0001", ascii(61), 3)
-            val prefix = ascii(14); val seed = ascii(2); val challenge = ascii(32)
-            val auth = prefix + seed + LensMooProtocol.crypt(((seed[0].toInt() and 255) shl 8) or (seed[1].toInt() and 255), challenge) + ascii(16)
-            if (!LensMooProtocol.verify(auth, request("0002", auth, 3))) {
-                throw GlassesException("אימות המשקפיים נכשל: ייתכן שאלה אינם משקפי LensMoo/XKOENPRO")
-            }
-            request("7100")
+            identifyDevice {}
             val ownerReply = request("102E", byteArrayOf(2) + ByteArray(16) + byteArrayOf(owner.size.toByte()) + owner, 3)
             if (!ownerReply.contentEquals(byteArrayOf(2, 0))) {
                 throw GlassesException("המשקפיים דחו את מזהה הבעלים (Owner ID). בדוק את המזהה באפליקציית LensMoo.")
@@ -140,8 +169,9 @@ class LensMooSession(
                 .put("timestamp", now.time / 1000)
             ok(request("1007", clock.toString().toByteArray(), 3, 2))
             val info = runCatching { JSONObject(request("1001").toString(Charsets.UTF_8)) }.getOrNull()
-            val battery = runCatching { LensMooProtocol.batteryPercent(responseFormat, request("1003")) }.getOrNull()
+            val battery = runCatching { battery() }.getOrNull()
             request("5713")
+            authorized = true
             Info(info?.optString("prod_mode")?.take(80).orEmpty(), info?.optString("soft_ver")?.take(40).orEmpty(), battery)
         } catch (t: Throwable) {
             close()
@@ -271,7 +301,13 @@ class LensMooSession(
                 }
             }
             0x4a -> photo(f)
-            else -> Unit // live video (0x1e) and other headers are not used by this app
+            0x1e -> stream?.let { current ->
+                current.video.accept(f)?.let { packet ->
+                    send(LensMooProtocol.envelope(0x1e, order, 2, byteArrayOf(1)))
+                    current.deliver(packet)
+                }
+            }
+            else -> Unit
         }
     }
 

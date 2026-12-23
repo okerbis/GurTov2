@@ -79,20 +79,23 @@ class LensMooGlasses(
         @SuppressLint("MissingPermission")
         fun bluetooth(device: BluetoothDevice, ownerId: String): LensMooGlasses {
             val name = runCatching { device.name }.getOrNull() ?: device.address
-            return LensMooGlasses(name, ownerId) {
-                val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-                val watchdog = Executors.newSingleThreadScheduledExecutor()
-                val timeout = watchdog.schedule({ runCatching { socket.close() } }, 20, TimeUnit.SECONDS)
-                try {
-                    socket.connect()
-                } catch (e: Exception) {
-                    runCatching { socket.close() }
-                    throw GlassesException("לא הצלחתי להתחבר למשקפיים בבלוטות'. ודא שהם דלוקים, מצומדים לטלפון ושאפליקציית LensMoo סגורה.", e)
-                } finally {
-                    timeout.cancel(false); watchdog.shutdownNow()
-                }
-                SocketTransport(socket)
+            return LensMooGlasses(name, ownerId) { openTransport(device) }
+        }
+
+        @SuppressLint("MissingPermission")
+        internal fun openTransport(device: BluetoothDevice): ByteTransport {
+            val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+            val watchdog = Executors.newSingleThreadScheduledExecutor()
+            val timeout = watchdog.schedule({ runCatching { socket.close() } }, 20, TimeUnit.SECONDS)
+            try {
+                socket.connect()
+            } catch (e: Exception) {
+                runCatching { socket.close() }
+                throw GlassesException("לא הצלחתי להתחבר למשקפיים בבלוטות'. ודא שהם דלוקים, מצומדים לטלפון ושאפליקציית LensMoo סגורה.", e)
+            } finally {
+                timeout.cancel(false); watchdog.shutdownNow()
             }
+            return SocketTransport(socket)
         }
     }
 }

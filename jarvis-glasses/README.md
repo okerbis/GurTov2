@@ -15,7 +15,7 @@ local memory, and voice-controlled desktop actions, all behind confirmation gate
 | Android app (Kotlin) | JARVIS Test 0.2.2 installed and paired on the Z Flip 5 (user-confirmed: UI, pairing, Hebrew speech input). 0.3.0 (George voice, English replies, triage) and JARVIS Full (notification access, ADB install) are **unverified on the phone** |
 | Voice | George (Kokoro `bm_george`) on the PC, streamed to the phone: [docs/VOICE.md](docs/VOICE.md) |
 | Intelligence | phrase rules + plan splitter (no model); optional local Ollama or your own Claude subscription: [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md) |
-| Glasses | **not yet available**. LensMoo/XKOENPRO protocol ported from CyanBridge PR #32 and tested against a simulator; which family the user's unit is remains **unverified** |
+| Glasses | E13C-3 (1.0.0) uses LensMoo. Manual selection and [Lens Lab](HARDWARE_VALIDATION.md) implemented. Direct SPP and H.264 preview unverified on this unit. |
 | Cost | local models first (Ollama); optional Gemini free tier only with explicit attestation; paid APIs are hard-blocked in code |
 
 Full matrix: [PROJECT_STATE.md](PROJECT_STATE.md). Next steps: [HANDOFF.md](HANDOFF.md).

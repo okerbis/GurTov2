@@ -50,7 +50,7 @@ object GlassesProfiles {
             Capability("device_info", Evidence.DOCUMENTED, "$PR32: URN 1001"),
             Capability("battery", Evidence.DOCUMENTED, "$PR32: URN 1003"),
             Capability("photo_capture", Evidence.DOCUMENTED, "$PR32: 57B0 + media download 7200/7310/7300"),
-            Capability("live_preview", Evidence.DOCUMENTED, "$PR32: 5720=1, H.264 320x240 (not used by this app)"),
+            Capability("live_preview", Evidence.DOCUMENTED, "$PR32: 5720=1, H.264 320x240 (Lens Lab experiment)"),
             Capability("physical_ai_button", Evidence.DOCUMENTED, "$PR32: C001 event"),
             Capability("photo_button", Evidence.DOCUMENTED, "$PR32: only observed while preview streams; not used"),
             Capability("hfp_microphone", Evidence.DOCUMENTED, "$PR32: Android 12+ SCO"),
@@ -82,8 +82,8 @@ object GlassesProfiles {
     }
 
     /**
-     * Bluetooth-name rules from CyanBridge (Apache-2.0). Which family the SHEIN "XK One Pro" unit runs
-     * is unverified until the glasses arrive; XK-like names that match neither rule are AMBIGUOUS_XK.
+     * Bluetooth-name rules from CyanBridge (Apache-2.0). Name is a hint only; Android allows
+     * manual LensMoo selection for xk one; XK-like names that match neither rule are AMBIGUOUS_XK.
      */
     fun classifyName(name: String?): Family {
         if (name.isNullOrBlank()) return Family.UNKNOWN

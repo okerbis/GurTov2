@@ -1,5 +1,18 @@
 # Handoff
 
+## 2026-12-23 · Lens Lab 0.1.0
+
+Use the standalone Bluetooth-only Lens Lab first. Build with bash android/lenslab/build.sh
+(JDK 17, ANDROID_HOME with android-35/build-tools 35.0.0, GRADLE_HOME pointing to Gradle 8.14.3).
+One-use test key, separate app ID. Launch it with LensMoo fully stopped and Bluetooth on.
+Choose the already paired glasses. Record only the final step or error. A successful probe stops
+before owner authorization. Do not assume Device ID is Owner ID. The optional battery and preview
+tests need a confirmed owner identifier. The regular Android client exposes Lens Lab under
+Advanced tools, and a manual LensMoo choice for TuneBuds-like names. No PC or pairing change needed.
+CHECK_GLASSES_USB.cmd optionally compares Windows PnP snapshots before/after attaching a cable.
+Only class, status and VID/PID/interface are printed. Enumeration does not imply firmware access.
+This supersedes U-4/U-5 below except for the unknown Owner ID and direct hardware validation.
+
 Last update: 2026-12-23 (sprint deadline 2026-12-26). Branches: `codex/jarvis-windows-validation` (Windows validation) and
 `claude/happy-cannon-oelf0x` (Sprints 1–5, see below). No pull request.
 Read AGENTS.md first; PROJECT_STATE.md holds the per-capability matrix.

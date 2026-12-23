@@ -151,7 +151,12 @@ class GlassesTest {
                 }
                 "1001" -> reply("1001", n.pkg, JSONObject().put("prod_mode", "XKOENPRO-SIM").put("soft_ver", "0.0.0").toString().toByteArray())
                 "1003" -> reply("1003", n.pkg, byteArrayOf(0, battery.toByte()))
-                "5720" -> { reply("5720", n.pkg, byteArrayOf(0)); event("5710", 0) }
+                "5720" -> {
+                    reply("5720", n.pkg, byteArrayOf(0))
+                    if (n.data.contentEquals(byteArrayOf(1))) {
+                        write(LensMooProtocol.envelope(0x1e, next(), 1, byteArrayOf(0,5,0,0,0,0,0,1,103,42)))
+                    } else event("5710", 0)
+                }
                 "57B0" -> { reply("57B0", n.pkg, byteArrayOf(0)); photos += "IMG_%04d.jpg".format(photos.size + 1); event("57B1", 1) }
                 "7200" -> { reply("7200", n.pkg, byteArrayOf(0)); media(1, photos.joinToString("|").toByteArray()) }
                 "7310" -> reply("7310", n.pkg, byteArrayOf(2))
@@ -169,6 +174,62 @@ class GlassesTest {
                 it[0] = 0xff.toByte(); it[1] = 0xd8.toByte(); it[size - 2] = 0xff.toByte(); it[size - 1] = 0xd9.toByte()
             }
         }
+    }
+
+    @Test fun probeEndsBeforeAuthorizationAndCamera() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe)
+        val s = LensMooSession(pipe, replyTimeoutMs = 800)
+        s.startReader()
+        val steps = mutableListOf<String>()
+        s.probe { steps.add(it) }
+        assertEquals(listOf("0001", "0002", "7100"), steps)
+        assertEquals(steps, sim.seen)
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun probeTimeoutShowsStageAndCloses() {
+        val pipe = Pipe()
+        SimDevice(pipe, ignoreUrn = "0002")
+        val s = LensMooSession(pipe, replyTimeoutMs = 300)
+        s.startReader()
+        var step = ""
+        try { s.probe { step = it }; fail() } catch (_: GlassesException) {}
+        assertEquals("0002", step)
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun previewRequiresAuthorization() {
+        val pipe = Pipe()
+        LensMooSession(pipe).use { s ->
+            try { s.preview({}, { false }); fail() } catch (_: IllegalStateException) {}
+        }
+    }
+
+    @Test fun previewStartsOnlyOnRequestAndConfirmsStop() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe)
+        val s = LensMooSession(pipe, replyTimeoutMs = 1000, eventTimeoutMs = 1000)
+        s.startReader()
+        s.handshake("owner-123")
+        assertFalse(sim.seen.contains("5720"))
+        val frames = java.util.concurrent.ArrayBlockingQueue<ByteArray>(1)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        s.preview({ frames.offer(it) }) { frames.isEmpty() && System.nanoTime() < deadline }
+        assertArrayEquals(byteArrayOf(0,0,1,103,42), frames.poll())
+        assertEquals(listOf("5720","5720"), sim.seen.takeLast(2))
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun videoPacketAndFragments() {
+        val v = com.jarvis.glasses.glasses.LensMooVideo()
+        val nal = byteArrayOf(0,0,0,1,103,42)
+        val body = byteArrayOf(0,6,0,0,0) + nal
+        fun frame(bytes: ByteArray, kind: Int) = LensMooProtocol.envelope(0x1e, 7, 1, bytes, kind)
+        assertArrayEquals(nal, v.accept(frame(body, 0)))
+        assertEquals(null, v.accept(frame(ByteArray(4) + body.take(6).toByteArray(), 1)))
+        assertArrayEquals(nal, v.accept(frame(byteArrayOf(1,0,0,0) + body.drop(6).toByteArray(), 3)))
+        try { v.accept(frame(body.copyOf(9),0)); fail() } catch (_: IllegalArgumentException) {}
     }
 
     @Test fun handshakeBatteryAndPhotoAgainstSimulator() {

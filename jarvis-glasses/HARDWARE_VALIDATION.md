@@ -1,6 +1,17 @@
 # Hardware validation — XK One Pro glasses
 
-Updated 2026-12-21. The glasses have **not arrived yet**. Nothing in this file has been run on the real unit.
+Updated 2026-12-23. LensMoo companion observations are user reports. Direct JARVIS access is unverified.
+
+## Lens Lab first run
+1. Stop the official companion, keep the existing Bluetooth bond and open Lens Lab.
+2. Select the glasses explicitly. The probe closes after SPP and 0001 / 0002 / 7100.
+   This tests the device response, not owner authorization, battery or media.
+3. Only with an existing verified Owner ID, optionally choose battery or local display.
+   A full handshake includes clock synchronization. The lab does not persist the ID.
+   The viewer uses 5720 and 0x1e per [the upstream implementation](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK/blob/15ffa4cb459ee4ebce014df273a7708fbdc5306d/android/docs/LENSMOO.md).
+   It requests stop on pause, after a minute or decoder timeout, waiting for 5710 idle.
+   If stop cannot be confirmed, check the camera indicator and turn the glasses off if needed.
+   Video is experimental. No recording or forwarding. Upstream resolution is not confirmed on E13C-3.
 
 ## Safety rules (apply to every agent and every run)
 * **No firmware changes.** No flashing, no OTA, no "update firmware" button in any app during the sprint. If the
@@ -21,9 +32,8 @@ PR #32 was validated upstream on **XKOENPRO-12, firmware 1.0.2, with a Pixel pho
 real-device evidence we have; our Galaxy Z Flip 5 and the user's unit are untested.
 
 ## Which family is the user's "XK One Pro"?
-Unknown. The SHEIN listing name matches the TuneBuds rule on `main`, while LensMoo units advertise `XKOENPRO-…`.
-The Bluetooth name decides (`jarvis/glasses/identify.py`, `glasses/Hal.kt`, shared vectors in
-`testdata/glasses_names.json`):
+The E13C-3 (1.0.0) uses LensMoo despite its xk one name. The shared classifier is a hint.
+Use manual selection. The transport has not been verified on this model.
 
 | Bluetooth name | Family | JARVIS support today |
 |---|---|---|
@@ -33,7 +43,7 @@ The Bluetooth name decides (`jarvis/glasses/identify.py`, `glasses/Hal.kt`, shar
 | other XK-like names (`XK-O2`, …) | AMBIGUOUS_XK | app offers a LensMoo attempt; the companion app answer decides |
 | anything else | UNKNOWN | phone camera fallback only |
 
-## Capability evidence (before the glasses arrive)
+## Capability evidence
 DOCUMENTED = an upstream source describes it · UNTESTED = plausible, no source · UNSUPPORTED = source says no.
 
 | Capability | LENSMOO (PR #32) | TUNEBUDS (`main`) |
@@ -42,7 +52,7 @@ DOCUMENTED = an upstream source describes it · UNTESTED = plausible, no source 
 | battery | DOCUMENTED (URN 1003, byte[1] = percent) | DOCUMENTED (info type 0x01) |
 | photo_capture | DOCUMENTED (57B0 → 57B1=1, JPEG via 7200/7310/7300/7500) | DOCUMENTED (Wi-Fi media path) |
 | media_download | DOCUMENTED (JPEG only, no video download) | DOCUMENTED (Wi-Fi media sync) |
-| live_preview | DOCUMENTED (5720=1, 320×240 H.264; not used by JARVIS) | DOCUMENTED (RTSP over P2P Wi-Fi) |
+| live_preview | DOCUMENTED (5720=1, 320×240 H.264; experimental in Lens Lab) | DOCUMENTED (RTSP over P2P Wi-Fi) |
 | physical_ai_button | DOCUMENTED (event C001) | UNTESTED |
 | photo_button | DOCUMENTED (seen as 5710=0 while streaming) | UNTESTED |
 | hfp_microphone | DOCUMENTED (Android 12+ SCO route) | DOCUMENTED (AI chat over SCO) |
@@ -79,19 +89,13 @@ The `102E` step needs the **owner ID**, which PR #32 defines as "the device auth
 password" and leaves to manual configuration: upstream does not document how to obtain it. A wrong value fails the
 handshake with an actionable Hebrew error ("Owner ID"), which our simulator test covers.
 
-Ways to find it, in order of preference:
-1. Look in the LensMoo app's device or account screens for anything labelled device ID, binding ID, authorization
-   ID or owner. Copy it exactly.
-2. Ask upstream: open an issue on the CyanBridge repository (or comment on PR #32) asking how the owner ID was
-   obtained. This is a user action (their GitHub account); include the device name and firmware, nothing personal.
-3. Only with the user's explicit decision: Android's developer option "Bluetooth HCI snoop log" records the phone's
-   own Bluetooth traffic while the official app connects; the `102E` payload would contain the ID. This reads the
-   user's own devices, but check the companion app's terms first. JARVIS does not automate it.
+Use a confirmed authorization ID from the provider. Do not guess, enter a password, share it
+or treat an About Device identifier as proof of ownership.
 
 The ID is stored on the phone only, encrypted with an Android Keystore key (`SecureStore.kt`). It is never sent to the
 PC and is not part of the hardware report.
 
-## Procedure when the glasses arrive
+## Full validation procedure
 1. Charge the glasses and power them on. Do **not** accept any firmware update.
 2. Pair them with the Galaxy Z Flip 5 in Android Settings → Connected devices. In the device's settings enable
    **Phone calls** (the calls/HFP profile) as well as media audio.

@@ -152,6 +152,10 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         root.addView(preview, LinearLayout.LayoutParams(MATCH_PARENT, dp(180)))
 
         root.addView(label("משקפיים"))
+        root.addView(button("Lens Lab • בדיקת LensMoo ותצוגה חיה") {
+            if (JarvisCore.glasses?.connected == true) toast("נתק קודם את חיבור המשקפיים במסך זה")
+            else startActivity(Intent(this, LensLabActivity::class.java))
+        })
         root.addView(row(
             button("חבר משקפיים") { ensureBluetooth { chooseGlasses() } },
             button("משקפיים מדומים") { JarvisCore.connectGlasses { MockGlasses(JarvisCore::mockFrame) } },
@@ -317,7 +321,7 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         val wake = EditText(this).apply { setText(JarvisCore.store.wakeWords.joinToString(", ")); hint = "מילות הפעלה, מופרדות בפסיק" }
         val owner = EditText(this).apply {
             setText(JarvisCore.store.lensMooOwnerId ?: ""); hint = "Owner ID של LensMoo (אם נדרש)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val offline = CheckBox(this).apply { text = "העדף זיהוי דיבור לא מקוון"; isChecked = JarvisCore.store.preferOfflineSpeech }
         val sco = CheckBox(this).apply { text = "נתב שמע דרך המשקפיים (ניסיוני)"; isChecked = JarvisCore.speech.useBluetoothHeadset }
@@ -346,12 +350,22 @@ class MainActivity : ComponentActivity(), JarvisCore.Ui {
         if (adapter == null || !adapter.isEnabled) { toast("הבלוטות' כבוי"); return }
         val devices = adapter.bondedDevices.orEmpty().sortedBy { GlassesProfiles.classifyName(it.name).ordinal }
         if (devices.isEmpty()) { toast("אין מכשירים מצומדים. צמד את המשקפיים בהגדרות הבלוטות' של הטלפון."); return }
-        val labels = devices.map { "${it.name ?: it.address} — ${GlassesProfiles.classifyName(it.name).name}" }.toTypedArray()
+        val labels = devices.map {
+            val family = GlassesProfiles.classifyName(it.name)
+            val hint = if (family == Family.TUNEBUDS) "LensMoo / TuneBuds" else family.name
+            "${it.name ?: it.address} — $hint"
+        }.toTypedArray()
         AlertDialog.Builder(this).setTitle("בחר את המשקפיים").setItems(labels) { _, i ->
             val d = devices[i]
             when (GlassesProfiles.classifyName(d.name)) {
                 Family.LENSMOO -> connectLensMoo(d.address)
-                Family.TUNEBUDS, Family.HEYCYAN -> AlertDialog.Builder(this)
+                Family.TUNEBUDS -> AlertDialog.Builder(this)
+                    .setTitle("באיזו אפליקציה המשקפיים עובדים?")
+                    .setMessage("השם לבדו לא מספיק לזיהוי. לחיבור מלא דרך LensMoo נדרש Owner ID. אפשר להתחיל בבדיקה ב־Lens Lab.")
+                    .setPositiveButton("LensMoo") { _, _ -> connectLensMoo(d.address) }
+                    .setNeutralButton("בדיקה בלבד") { _, _ -> startActivity(Intent(this, LensLabActivity::class.java)) }
+                    .setNegativeButton("ביטול", null).show()
+                Family.HEYCYAN -> AlertDialog.Builder(this)
                     .setMessage("משפחת המשקפיים הזו (${GlassesProfiles.classifyName(d.name).name}) עדיין לא נתמכת באפליקציה. " +
                         "בינתיים אפשר לצלם בטלפון. פרטים ב-HARDWARE_VALIDATION.md.")
                     .setPositiveButton("הבנתי", null).show()

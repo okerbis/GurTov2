@@ -1,5 +1,14 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-23 · Lens Lab 0.1.0
+
+E13C-3 firmware 1.0.0 works with the official LensMoo app under an xk one Bluetooth name.
+User reports smooth local preview with Wi-Fi and cellular disabled, slightly better stills,
+and JARVIS notification audio via the glasses. The actual transport on this model remains unconfirmed.
+Implemented manual LensMoo selection, a pre-owner check and an experimental, explicitly authorized
+H.264 viewer. No SDK capability promoted. Direct protocol, Android decoder and camera stop on
+the device remain unverified. See HARDWARE_VALIDATION.md.
+
 Updated 2026-12-23. Deadline 2026-12-26. Branches `codex/jarvis-windows-validation` and `claude/happy-cannon-oelf0x`
 (Sprints 1–4 below; merged into the codex branch on 2026-12-22).
 
