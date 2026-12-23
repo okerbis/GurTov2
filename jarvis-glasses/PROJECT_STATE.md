@@ -1,5 +1,12 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-23 · Lens Lab 0.3.0
+
+Field report for 02: a selected photo's colour was spoken. Media buttons started music
+instead of producing lab events. The About Device identifier was not accepted for reconnect.
+No hardware capability promoted. The new lab requests transient media focus, plays quiet
+pulses via a foreground AudioTrack and records standard media controls on screen only.
+
 ## 2026-12-23 · Lens Lab 0.2.0
 
 Field observation on E13C-3 firmware 1.0.0: the user provided a Lens Lab screenshot showing

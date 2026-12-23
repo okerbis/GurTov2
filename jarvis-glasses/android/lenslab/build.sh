@@ -19,6 +19,6 @@ cp "$lib/../LICENSE" "$out/assets/LICENSE"
 (cd "$out" && jar uf lab.apk classes*.dex)
 "$bt/zipalign" -f 4 "$out/lab.apk" "$out/aligned.apk"
 keytool -genkeypair -keystore "$out/test.p12" -storepass android -keypass android -alias lab -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Lens Lab Test"
-"$bt/apksigner" sign --ks "$out/test.p12" --ks-pass pass:android --out JARVIS-Lens-Lab-0.2.0.apk "$out/aligned.apk"
-"$bt/apksigner" verify JARVIS-Lens-Lab-0.2.0.apk
-"$bt/aapt" dump permissions JARVIS-Lens-Lab-0.2.0.apk
+"$bt/apksigner" sign --ks "$out/test.p12" --ks-pass pass:android --out JARVIS-Lens-Lab-0.3.0.apk "$out/aligned.apk"
+"$bt/apksigner" verify JARVIS-Lens-Lab-0.3.0.apk
+"$bt/aapt" dump permissions JARVIS-Lens-Lab-0.3.0.apk

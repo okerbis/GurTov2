@@ -1,5 +1,15 @@
 # Handoff
 
+## 2026-12-23 · Lens Lab 0.3.0
+
+Install JARVIS Lens Lab 03 alongside the earlier builds. Use the top photo/buttons tool.
+No SPP probe, credential or firmware changes needed. Pause other players, lower media volume
+and start the 30-second test. Check where the pulses play. Try the right touch area once,
+twice and three times with gaps. Capture the reported output and events. Bluetooth output
+does not identify a specific pair or establish who receives media keys. Android may route
+keys to another player. Camera-button and proprietary firmware controls are out of scope.
+Finish releases focus, session and playback. Phone validation still required.
+
 ## 2026-12-23 · Lens Lab 0.2.0
 
 Use JARVIS Lens Lab 02, package com.jarvis.glasses.lenslab02, installed beside the first test build.

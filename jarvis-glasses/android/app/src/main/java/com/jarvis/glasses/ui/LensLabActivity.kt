@@ -62,7 +62,7 @@ class LensLabActivity : Activity() {
             setPadding(dp(22), dp(20), dp(22), dp(36))
         }
         page.addView(panel); root.addView(page); setContentView(root)
-        label("JARVIS   /   LENS LAB     02", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     03", 14f, blue).gravity = Gravity.END
         label("בדיקת המשקפיים", 28f, Color.WHITE)
         action("צבע מתמונה  /  בדיקת לחצנים") {
             startActivity(android.content.Intent(this, LensToolsActivity::class.java))

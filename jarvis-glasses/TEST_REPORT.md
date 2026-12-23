@@ -1,5 +1,10 @@
 # Test report
 
+## 2026-12-23 · Lens Lab 0.3.0
+
+Android staging assembled. 108 JVM tests passed. Standalone APK signed and verified, Bluetooth permissions only.
+Audio focus, pulse playback, output route and hardware button delivery require a phone test. No camera or protocol changes.
+
 ## 2026-12-23 · Lens Lab 0.2.0
 
 * Android staging build successful. 108 JVM tests passed including Python contract tests.

@@ -3,8 +3,7 @@ package com.jarvis.glasses.ui
 import android.app.Activity
 import android.content.Intent
 import android.graphics.*
-import android.media.AudioManager
-import android.media.ToneGenerator
+import android.media.*
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
@@ -21,7 +20,10 @@ import kotlin.concurrent.thread
 class LensToolsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var session: MediaSession? = null
-    private var cue: ToneGenerator? = null
+    private var track: AudioTrack? = null
+    private var focus: AudioFocusRequest? = null
+    private lateinit var route: TextView
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var tts: TextToSpeech? = null
     private var ready = false
     private var speech = ""
@@ -62,7 +64,7 @@ class LensToolsActivity : Activity() {
             setOnClickListener { click() }
             panel.addView(this,-1,-2)
         }
-        label("JARVIS   /   LENS LAB     02",14f,blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     03",14f,blue).gravity = Gravity.END
         label("צבע מתמונה",24f,Color.WHITE)
         label("שתף תמונה מהאלבום או בחר קובץ. גע בפריט כדי לבדוק את הצבע שלו. התאורה יכולה לשנות את התוצאה.")
         action("בחירת תמונה") {
@@ -105,8 +107,9 @@ class LensToolsActivity : Activity() {
             else Toast.makeText(this, "קול מקומי באנגלית אינו זמין כרגע.",Toast.LENGTH_SHORT).show()
         }
         label("לחצני מדיה",22f,Color.WHITE)
-        label("עצור מוזיקה. יישמע צליל קצר. נסה נגיעה אחת, שתיים ושלוש על זרוע ימין, עם הפסקה ביניהן. הבדיקה תסתיים אחרי 30 שניות.")
+        label("עצור מוזיקה והנמך את עוצמת המדיה. יישמעו פעימות חלשות. נסה נגיעה אחת, שתיים ושלוש על זרוע ימין, עם הפסקה ביניהן. הבדיקה תסתיים אחרי 30 שניות.")
         test = action("התחלת בדיקת לחצנים") { if (session == null) startTest() else finishTest() }
+        route = label("", 15f, blue)
         log = label("יוצגו רק אירועי מדיה שאנדרואיד העביר למסך הזה.")
         tts = TextToSpeech(this) { code ->
             handler.post {
@@ -171,27 +174,102 @@ class LensToolsActivity : Activity() {
 
     private fun startTest() {
         sequence = 0
-        log.text = "ממתין ללחיצות…"
-        test.text = "סיום בדיקה"
-        val supported = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-        session = MediaSession(this,"LensLabButtons").apply {
-            setCallback(object : MediaSession.Callback() {
+        route.text = ""
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attrs).setOnAudioFocusChangeListener({ change ->
+                if (change < 0 && session != null) {
+                    finishTest()
+                    route.text = "הבדיקה נעצרה. השמע עבר לאפליקציה אחרת."
+                }
+            },handler).build()
+        if (audio.requestAudioFocus(req) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            log.text = "אנדרואיד לא הקצה שמע. עצור נגנים ושיחות ונסה שוב."
+            return
+        }
+        focus = req
+        try {
+            log.text = "ממתין ללחיצות…"
+            test.text = "סיום בדיקה"
+            val active = MediaSession(this,"LensLabButtons")
+            session = active
+            active.setPlaybackToLocal(attrs)
+            active.setCallback(object : MediaSession.Callback() {
+                @Suppress("DEPRECATION")
+                override fun onMediaButtonEvent(intent: Intent): Boolean {
+                    val key = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                    if (key != null && handleKey(key, "Session")) return true
+                    return super.onMediaButtonEvent(intent)
+                }
                 override fun onPlay() = note("Play")
                 override fun onPause() = note("Pause")
                 override fun onSkipToNext() = note("Next")
                 override fun onSkipToPrevious() = note("Previous")
                 override fun onStop() = note("Stop")
             },handler)
-            setPlaybackState(PlaybackState.Builder().setActions(supported)
+            active.setMetadata(MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE,"JARVIS • Button test").build())
+            val supported = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_STOP or
+                PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            active.setPlaybackState(PlaybackState.Builder().setActions(supported)
                 .setState(PlaybackState.STATE_PLAYING,0L,1f).build())
-            isActive = true
+            active.isActive = true
+            setMediaController(active.controller)
+            val rate = 24000
+            val wave = ShortArray(rate) { n ->
+                val t = n.toDouble()/rate
+                val fade = minOf(1.0, t*100, (1.0-t)*100)
+                val amp = if (t < 0.16) 1400.0 else 120.0
+                (fade * amp * kotlin.math.sin(2.0*Math.PI*400*t)).toInt().toShort()
+            }
+            val player = AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(wave.size*2).setTransferMode(AudioTrack.MODE_STATIC).build()
+            track = player
+            check(player.write(wave,0,wave.size) == wave.size)
+            check(player.setLoopPoints(0,wave.size,-1) == AudioTrack.SUCCESS)
+            player.play()
+            handler.postDelayed(stop,30000)
+            handler.postDelayed(object : Runnable {
+                override fun run() {
+                    if (track !== player) return
+                    val output = when (player.routedDevice?.type) {
+                        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth"
+                        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "רמקול הטלפון"
+                        null -> "טרם זוהה"
+                        else -> "התקן אחר"
+                    }
+                    route.text = "פלט שמע • $output"
+                    handler.postDelayed(this,1000)
+                }
+            },350)
+        } catch (_: Exception) {
+            finishTest()
+            log.text = "לא ניתן להפעיל את צליל הבדיקה."
         }
-        handler.postDelayed(stop,30000)
-        runCatching {
-            cue = ToneGenerator(AudioManager.STREAM_MUSIC,20)
-            cue?.startTone(ToneGenerator.TONE_PROP_BEEP,130)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return handleKey(event,"Screen") || super.dispatchKeyEvent(event)
+    }
+
+    private fun handleKey(event: KeyEvent, source: String): Boolean {
+        if (session == null) return false
+        val name = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "Play/Pause"
+            KeyEvent.KEYCODE_MEDIA_PLAY -> "Play"
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> "Pause"
+            KeyEvent.KEYCODE_MEDIA_NEXT -> "Next"
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "Previous"
+            KeyEvent.KEYCODE_MEDIA_STOP -> "Stop"
+            KeyEvent.KEYCODE_HEADSETHOOK -> "Headset"
+            else -> return false
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) note("$name • $source")
+        return true
     }
 
     private fun note(name: String) {
@@ -201,10 +279,12 @@ class LensToolsActivity : Activity() {
     }
 
     private fun finishTest() {
-        val active = session ?: return
+        if (session == null && focus == null) return
         handler.removeCallbacks(stop)
-        active.isActive = false; active.release(); session = null
-        cue?.release(); cue = null
+        setMediaController(null)
+        session?.let { it.isActive = false; it.release() }; session = null
+        track?.release(); track = null
+        focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null
         test.text = "התחלת בדיקת לחצנים"
         if (sequence == 0) log.text = "לא התקבל אירוע. ייתכן שהטלפון ניתב אותו לנגן אחר."
     }

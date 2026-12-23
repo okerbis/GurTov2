@@ -1,10 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jarvis.glasses.lenslab02"
-    android:versionCode="2" android:versionName="0.2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jarvis.glasses.lenslab03"
+    android:versionCode="3" android:versionName="0.3.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
-    <application android:label="JARVIS Lens Lab 02" android:allowBackup="false" android:supportsRtl="true"
+    <application android:label="JARVIS Lens Lab 03" android:allowBackup="false" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="com.jarvis.glasses.ui.LensLabActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
@@ -14,7 +14,7 @@
             </intent-filter>
         </activity>
         <activity android:name="com.jarvis.glasses.ui.LensToolsActivity" android:exported="true"
-            android:label="JARVIS Lens Lab 02"
+            android:label="JARVIS Lens Lab 03"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>

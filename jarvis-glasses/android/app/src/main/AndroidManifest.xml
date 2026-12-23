@@ -116,7 +116,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
         <activity android:name="com.jarvis.glasses.ui.LensToolsActivity" android:exported="true"
-            android:label="JARVIS Lens Lab 02"
+            android:label="JARVIS Lens Lab 03"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
