@@ -21,7 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Lens Lab 04 · glasses gestures. 1) Which key each gesture sends, 2) whether taps arrive with the screen locked or
+ * Lens Lab 05 · glasses gestures. 1) Which key each gesture sends, 2) whether taps arrive with the screen locked or
  * the lab in the background, 3) who keeps the keys when music plays, 4) gesture → spoken answer latency,
  * 5) long press → Bluetooth voice command. Only key codes and times are shown; nothing leaves the phone.
  */
@@ -70,13 +70,13 @@ class LensGestureActivity : Activity() {
         panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(36)) }
         page.addView(panel); setContentView(page)
 
-        label("JARVIS   /   LENS LAB     04", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     05", 14f, blue).gravity = Gravity.END
         label("מחוות המשקפיים", 26f, Color.WHITE)
         label("בזמן הבדיקה המעבדה מקבלת את מקשי המדיה של הטלפון. הפעלת מוזיקה באפליקציה אחרת מחזירה אליה את המקשים. " +
             "אין מיקרופון, אין רשת ואין שינוי במשקפיים. הבדיקה נעצרת לבד.")
 
         label("1 · מיפוי מחוות", 20f, blue)
-        label("עצור מוזיקה. לחץ התחלה, בצע כל מחווה פעם אחת ואז לחץ ‹הבא›. אם מחווה לא עושה כלום, לחץ ‹הבא› בכל זאת.")
+        label("עצור מוזיקה. לחץ התחלה, בצע כל מחווה פעם אחת, המתן שנייה ואז לחץ ‹הבא›. אם מחווה לא עושה כלום, לחץ ‹הבא› בכל זאת.")
         audible = check("צליל קצר בזמן התפיסה (לאבחון)")
         wizardButton = action("התחלת מיפוי", true) { wizardStep() }
         stepView = label("", 19f, Color.WHITE)
@@ -105,7 +105,7 @@ class LensGestureActivity : Activity() {
 
         label("5 · לחיצה ארוכה ← פקודה קולית", 20f, blue)
         label("חלק מהאוזניות שולחות בלחיצה ארוכה בקשת זיהוי קולי. אנדרואיד עשוי לשאול איזו אפליקציה תטפל בה: " +
-            "בחר JARVIS Lens Lab 04 ‹רק הפעם›. אם נפתח Google או Bixby, הבקשה לא הגיעה למעבדה.")
+            "בחר JARVIS Lens Lab 05 ‹רק הפעם›. אם נפתח Google או Bixby, הבקשה לא הגיעה למעבדה.")
 
         action("עצירה וסיום") { LensGestureService.stop(this); wizard = null; render() }
     }
@@ -141,6 +141,8 @@ class LensGestureActivity : Activity() {
         val w = wizard
         if (w == null || w.done) {
             LensGestureHub.clear()
+            choices.removeAllViews()
+            LensGestureHub.setTalkGesture(this, null)
             wizard = MappingWizard()
             startService(10)
         } else {
@@ -151,14 +153,11 @@ class LensGestureActivity : Activity() {
     }
 
     private fun finishWizard(w: MappingWizard) {
-        // One key per tap (several hits in the double-tap step) means taps must be counted by the app.
-        val double = w.recorded.firstOrNull { it.step == MappingWizard.Step.DOUBLE_TAP }
-        val perTap = double != null && double.hits.size >= 2 && double.hits.map { MediaKeys.signal(it.code) }.distinct().size == 1
-        LensGestureHub.setTapWindow(this, if (perTap) 600 else 0)
+        LensGestureHub.setTapWindow(this, w.tapWindowMs())
         choices.removeAllViews()
         val current = LensGestureHub.talkGesture(this)
-        val options = w.distinctGestures().map { it.second to it.first.he } +
-            (if (LensGestureHub.log.any { it.hit.code == MediaKeys.VOICE_COMMAND }) listOf(Gesture(Signal.VOICE) to "פקודה קולית (לחיצה ארוכה)") else emptyList())
+        val options = (w.distinctGestures().map { it.second to it.first.he } +
+            (if (Gesture(Signal.VOICE) !in w.ambiguous() && LensGestureHub.log.any { it.hit.code == MediaKeys.VOICE_COMMAND }) listOf(Gesture(Signal.VOICE) to "פקודה קולית (לחיצה ארוכה)") else emptyList())).distinctBy { it.first }
         listOf<Pair<Gesture?, String>>(null to "בלי מחווה ל־JARVIS").plus(options).forEach { (g, title) ->
             choices.addView(RadioButton(this).apply {
                 text = if (g == null) title else "$title  ·  ${g.describe()}"; setTextColor(Color.WHITE); textSize = 15f

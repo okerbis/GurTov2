@@ -130,4 +130,22 @@ class MediaGesturesTest {
         assertFalse(Regex("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}").containsMatchIn(r))   // no Bluetooth address
         assertEquals(3, r.lines().size)
     }
+
+    @Test fun mixedOrSlowHitsCannotBeOfferedAsOneShortcut() {
+        val w = MappingWizard()
+        w.hit(KeyHit(MediaKeys.PLAY, 0)); w.next()
+        w.hit(KeyHit(MediaKeys.PLAY, 1000)); w.hit(KeyHit(MediaKeys.NEXT, 1200)); w.next()
+        w.hit(KeyHit(MediaKeys.PREVIOUS, 2000)); w.hit(KeyHit(MediaKeys.PREVIOUS, 2800)); w.next()
+        assertTrue(w.distinctGestures().isEmpty())
+        assertEquals(0L, w.tapWindowMs())
+    }
+
+    @Test fun tripleTapAloneCanEnableCountingInCurrentSession() {
+        val w = MappingWizard()
+        w.next(); w.next()
+        for (i in 1L..3L) w.hit(KeyHit(MediaKeys.PLAY, 200L * i))
+        w.next()
+        assertEquals(600L, w.tapWindowMs())
+        assertEquals(Gesture(Signal.TOGGLE, 3), w.distinctGestures().single().second)
+    }
 }

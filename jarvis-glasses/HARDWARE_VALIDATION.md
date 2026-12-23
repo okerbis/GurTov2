@@ -100,8 +100,9 @@ The `102E` step needs the **owner ID**, which PR #32 defines as "the device auth
 password" and leaves to manual configuration: upstream does not document how to obtain it. A wrong value fails the
 handshake with an actionable Hebrew error ("Owner ID"), which our simulator test covers.
 
-The About Device field is not documented as an Owner ID. Test only the exact user-supplied value on its own device. Do not guess, enter a password, share it
-or treat an About Device identifier as proof of ownership.
+The About Device field failed in the field. Do not retry it. Only test an already confirmed account
+authorization ID locally, if available. Lab 05 restricts input to the 32-hex hypothesis from related models.
+This is a lab policy, not a protocol guarantee. No ID is required for gestures or a shared preview crop.
 
 The standalone lab only holds the input in memory. The main client settings store the ID on the phone only, encrypted with an Android Keystore key (`SecureStore.kt`). It is never sent to the
 PC and is not part of the hardware report.

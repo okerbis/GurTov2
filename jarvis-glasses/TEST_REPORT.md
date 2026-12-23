@@ -1,5 +1,18 @@
 # Test report
 
+## 2026-12-23 · Lens Lab 05
+
+* Android staging built. 127 JVM tests passed, 0 skipped, including 2 Python contracts and 24 glasses
+  tests (simulated transport). Eight new tests cover the lab owner gate (3), portrait RGBA crop (3)
+  and gesture timing/ambiguity (2). No actual credentials, paired devices or camera used.
+* Python: 324 passed, one real-model Kokoro test skipped (no model directory configured).
+* Standalone `com.jarvis.glasses.lenslab05` 0.5.0 built with SDK 35. Signature, alignment, DEX entries,
+  unexported projection components and permissions checked. ZIP contains an identical APK.
+  Delivered APK SHA-256 `2dbb634b9742af3c10bfb65658afce3c7d01c637397060ba9fa7953051496105`.
+* Unverified on Android: projection picker, whether the official preview is shareable, crop alignment,
+  first-frame timing, idle/lock cancellation, gesture routing and the direct owner response. A non-black
+  tile could still be a placeholder. Only compare with a recognizable physical object.
+
 ## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · gestures, opt-in talk, owner-ID research
 
 Linux container. Nothing below ran on the phone, PC or glasses.

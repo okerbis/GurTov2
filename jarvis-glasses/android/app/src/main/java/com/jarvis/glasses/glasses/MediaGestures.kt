@@ -180,16 +180,22 @@ class MappingWizard(val steps: List<Step> = Step.entries.toList()) {
         current = mutableListOf(); index++
     }
 
-    /** The gesture a step produced as the app would see it (play and pause count as the same signal). */
-    fun gestureOf(r: StepResult): Gesture? {
-        val first = r.hits.firstOrNull() ?: return null
-        val signal = MediaKeys.signal(first.code) ?: return null
-        val sameSignal = r.hits.all { MediaKeys.signal(it.code) == signal }
-        return if (sameSignal && r.hits.size > 1) Gesture(signal, r.hits.size.coerceAtMost(5)) else Gesture(signal, 1, first.long)
+    /** Replay with the same timing rules as the service. A mixed or slow sequence
+     * may emit multiple gestures. Do not offer those steps or their individual triggers. */
+    private fun replay(r: StepResult): List<Gesture> {
+        val grouper = TapGrouper(600)
+        return r.hits.flatMap { grouper.add(it) } + grouper.flush()
     }
 
-    /** Gestures that several steps produced: the app cannot tell those steps apart. */
-    fun ambiguous(): Set<Gesture> = results.mapNotNull(::gestureOf).groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    fun gestureOf(r: StepResult): Gesture? = replay(r).singleOrNull()
+
+    fun tapWindowMs(): Long = if (results.any { r -> replay(r).any { it.count > 1 } }) 600L else 0L
+
+    fun ambiguous(): Set<Gesture> {
+        val runs = results.map(::replay)
+        val repeated = runs.flatten().groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        return repeated + runs.filter { it.size > 1 }.flatten()
+    }
 
     /** Gestures that arrived and can be told apart from every other step: safe candidates for an action. */
     fun distinctGestures(): List<Pair<Step, Gesture>> {

@@ -44,7 +44,7 @@ object LensMooProtocol {
 
     /**
      * Two public sources (xk-one-pro-sdk, p3-companion) describe the 102E owner ID as a 32-character hexadecimal
-     * LensMoo account ID. Used only for a hint after a rejection: nothing is blocked and no variant is ever tried.
+     * LensMoo account ID. Shape only. The standalone lab preflights input with this before opening a connection.
      */
     fun looksLikeAccountId(value: String): Boolean = Regex("^[0-9a-fA-F]{32}$").matches(value.trim())
 

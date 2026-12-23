@@ -1,5 +1,20 @@
 # Handoff
 
+## 2026-12-23 · Lens Lab 05 · next field check
+
+Start with standalone 0.5.0. Leave Full and the existing phone/PC pairing alone. No identifier needed.
+1. In portrait, aim at a bright familiar object and open live preview in LensMoo. In Lab 05 choose the first
+   action and select **only LensMoo** in Android's sharing picker. Cancel if only full display is available.
+   Keep the preview visible for 12 s, then return to the lab. Ask for a description only (object visible,
+   wrong tile, dark, cancelled or timeout). The crop is a layout estimate, not proof of camera access.
+2. Pause music and run gesture mapping in Lab 05. Wait a second between performing each gesture and Next.
+   Copy the key report. Try the locked test separately. A lab voice response uses phone TTS, not George.
+3. Direct Bluetooth tests are independent and require closing LensMoo. No more Device ID trials.
+   The related-model account ID format remains a hypothesis for this firmware. Do not solicit an ID,
+   log, account screenshot, or credentials. No acquisition tooling, vendor contact or firmware changes.
+4. If the crop is good, next consider a user-controlled magnifier. If misaligned, adjust the crop first.
+   Do not infer that a black crop proves capture protection. No hardware capability promotion.
+
 ## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · what this sprint did (supersedes older unverified statements)
 
 Built on the field reports above. All container-verified unless noted; nothing ran on the phone, PC or glasses.
@@ -19,10 +34,10 @@ Built on the field reports above. All container-verified unless noted; nothing r
   gesture, then that gesture calls `pushToTalk()`. JARVIS holds the keys only while on and lets a music app take them
   back. Full bumped to 0.3.1 / versionCode 6, same container key as the delivered 0.3.0 (`adb install -r` keeps
   pairing, or fails harmlessly on a CI-signed install).
-* **Owner-ID + camera/voice research** (`docs/OWNER_ID_RESEARCH.md`, docs only): the owner ID is the user's **32-hex
-  LensMoo account id** (two public sources + a second user-supplied report), not a device code — which is why the
+* **Owner-ID + camera/voice research** (`docs/OWNER_ID_RESEARCH.md`, docs only): the leading hypothesis is a **32-hex
+  LensMoo account id** (two public sources + a second user-supplied report), not a device code — consistent with the fact the
   Device ID failed. **Voice through the glasses (HFP/SCO mic, A2DP speaker) needs no owner ID; the camera over SPP
-  does.** Ranked owner-ID routes (app screens → snoop log → …), all reversible, the snoop log a user decision.
+  does.** Use only a documented, authorized source for an account identifier.
   `p3-companion` has **no LICENSE file** (facts only, no port); `beneduzi` is MIT. After a rejected `102E` the lab
   only hints at the 32-hex format; it never tries variants, binds, unbinds or touches the pairing.
 
@@ -45,7 +60,7 @@ Run in parallel with gesture integration. Investigate documented ownership provi
 
 ## 2026-12-23 · Latest real-device results and next sprint (supersedes older unverified statements)
 
-User reports Lens Lab 0.3.0 button test **worked** on XK One Pro 18, E13C-3, firmware 1.0.0, Bluetooth name xk one_9EE3, LensMoo. Exact key codes, gesture mapping, locked-screen/background behavior and exclusive media routing remain unverified. Earlier imported-image color speech worked; earlier button test did not and gestures triggered music. User also reported George voice and notification reading working. SPP probe passed before owner authentication; Device ID did not establish authorization. Official app live preview reportedly works offline. Direct camera access remains unverified.
+User reports Lens Lab 0.3.0 button test **worked** on XK One Pro 18, E13C-3, firmware 1.0.0, LensMoo. Exact key codes, gesture mapping, locked-screen/background behavior and exclusive media routing remain unverified. Earlier imported-image color speech worked; earlier button test did not and gestures triggered music. User also reported George voice and notification reading working. SPP probe passed before owner authentication; Device ID did not establish authorization. Official app live preview reportedly works offline. Direct camera access remains unverified.
 
 Next agent: read AGENTS.md and current code; reconcile PROJECT_STATE.md and TASKS.md with these field reports. Prioritize gesture mapping, background/locked-screen tests, opt-in media session routing and connecting a verified gesture to JARVIS voice conversation. Keep working Full app and pairing intact; use separate lab build first. Compare public sources https://github.com/Zdycomp/p3-companion and https://github.com/beneduzi/xk-one-pro-sdk and CyanBridge PR 32; verify compatibility and licenses before porting. Investigate documented owner provisioning and legitimate local pairing/account export options; do not contact vendor or developers (explicit user preference). Do not assume hardware ID equals owner ID or publish credentials. No firmware changes. Build/test next APK and update handoff with actual results and remaining blockers.
 

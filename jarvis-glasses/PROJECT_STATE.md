@@ -1,5 +1,15 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-23 · Lens Lab 0.5.0 · implemented, hardware unverified
+
+* Standalone lab only: Android 14+ optional user-approved one-frame preview crop from the official app.
+  No microphone, camera, storage or internet permission. No projection components registered in Full.
+  The OS picker controls the shared content. Select one app only. No continuous viewer or image upload.
+* Lab direct connection: local shape preflight plus a successful owner-only response before the battery
+  or preview path. Input stays in memory and clears on pause. The underlying protocol is unchanged.
+* Gesture wizard rejects mixed/slow multi-event shortcuts and applies the new timing window in-session.
+  Main-app single-key learning remains separate. No new device reports or changes to installed software.
+
 ## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · gestures, opt-in talk, owner-ID research
 
 Field reports folded in: the Lens Lab 0.3.0 media-button test **worked** on the user's unit (E13C-3, fw 1.0.0);
@@ -18,10 +28,8 @@ New this sprint (all **Implemented + Tested in the container, Unverified on the 
 | Account-ID format hint after a rejected `102E` (32-hex); never tries variants | yes | yes (`GlassesTest`) | no | `LensMooProtocol.looksLikeAccountId` |
 | Owner-ID + camera/voice research (docs only) | yes | n/a | n/a | `docs/OWNER_ID_RESEARCH.md`; voice via HFP/SCO needs **no** owner ID; camera does |
 
-Key research outcome: the "Owner ID" is the user's 32-hex LensMoo **account** id, not a device code (two independent
-sources; explains the Device ID failure). Voice through the glasses as a Bluetooth headset is **not** owner-gated;
-the camera over SPP is. `p3-companion` has no LICENSE file — facts only, no code port; `beneduzi` is MIT. The
-snoop-log owner-ID route is a user decision, not committed tooling. No firmware changes. See `DECISIONS.md`.
+Related models suggest a 32-hex LensMoo account authorization ID. E13C-3 acceptance is unknown. Voice through the glasses as a Bluetooth headset is **not** owner-gated;
+the camera over SPP is. `p3-companion` has no LICENSE file — facts only, no code port; `beneduzi` is MIT. No credential extraction. No firmware changes. See `DECISIONS.md`.
 
 Full 0.3.1 (`com.jarvis.glasses.full`, versionCode 6) is signed with the same container key as the delivered
 0.3.0, so `adb install -r` keeps pairing and notification access (or fails harmlessly if the CI build is installed).

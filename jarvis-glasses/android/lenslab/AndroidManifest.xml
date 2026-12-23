@@ -1,5 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jarvis.glasses.lenslab04"
-    android:versionCode="4" android:versionName="0.4.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jarvis.glasses.lenslab05"
+    android:versionCode="5" android:versionName="0.5.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
@@ -7,9 +7,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
-    <application android:label="JARVIS Lens Lab 04" android:allowBackup="false" android:supportsRtl="true"
+    <application android:label="JARVIS Lens Lab 05" android:allowBackup="false" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="com.jarvis.glasses.ui.LensFrameActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"/>
+        <service android:name="com.jarvis.glasses.ui.LensFrameService" android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
         <activity android:name="com.jarvis.glasses.ui.LensLabActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
@@ -18,7 +23,7 @@
             </intent-filter>
         </activity>
         <activity android:name="com.jarvis.glasses.ui.LensToolsActivity" android:exported="true"
-            android:label="JARVIS Lens Lab 04"
+            android:label="JARVIS Lens Lab 05"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
@@ -34,7 +39,7 @@
             android:foregroundServiceType="mediaPlayback"/>
         <!-- Started by Android's Bluetooth service when a headset asks for voice recognition. -->
         <activity android:name="com.jarvis.glasses.ui.LensVoiceCommandActivity" android:exported="true"
-            android:label="JARVIS Lens Lab 04" android:excludeFromRecents="true" android:noHistory="true"
+            android:label="JARVIS Lens Lab 05" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.VOICE_COMMAND"/>

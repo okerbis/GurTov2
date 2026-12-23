@@ -21,7 +21,7 @@ import com.jarvis.glasses.glasses.*
 import java.util.concurrent.ArrayBlockingQueue
 import kotlin.concurrent.thread
 
-/** Also built independently without Internet, phone camera, audio or notification access. */
+/** Also built independently without Internet, phone camera, microphone or notification listener access. */
 class LensLabActivity : Activity() {
     private lateinit var panel: LinearLayout
     private lateinit var status: TextView
@@ -30,6 +30,7 @@ class LensLabActivity : Activity() {
     private lateinit var page: ScrollView
     private val actions = mutableListOf<Button>()
     private var selected: BluetoothDevice? = null
+    private val gate = LabOwnerGate()
     private var busy = false
     private var waitingForSurface = false
     @Volatile private var running = false
@@ -62,8 +63,13 @@ class LensLabActivity : Activity() {
             setPadding(dp(22), dp(20), dp(22), dp(36))
         }
         page.addView(panel); root.addView(page); setContentView(root)
-        label("JARVIS   /   LENS LAB     04", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     05", 14f, blue).gravity = Gravity.END
         label("בדיקת המשקפיים", 28f, Color.WHITE)
+        val preview = android.content.Intent().setClassName(this, "com.jarvis.glasses.ui.LensFrameActivity")
+        if (packageManager.queryIntentActivities(preview, 0).isNotEmpty()) {
+            action("תמונה מהחלונית של LensMoo", true) { startActivity(preview) }
+            label("בדיקה מקומית עם LensMoo פתוחה. אין צורך במזהה או בחיבור ישיר.", 15f, Color.LTGRAY)
+        }
         val gestures = android.content.Intent(this, LensGestureActivity::class.java)
         if (packageManager.queryIntentActivities(gestures, 0).isNotEmpty()) {
             action("מחוות: מיפוי, מסך נעול ותשובה קולית", true) { startActivity(gestures) }
@@ -71,7 +77,8 @@ class LensLabActivity : Activity() {
         action("צבע מתמונה  /  בדיקת לחצנים") {
             startActivity(android.content.Intent(this, LensToolsActivity::class.java))
         }
-        label("סגור את LensMoo והשאר את המשקפיים מחוברים בבלוטות׳. בחר אותם מהרשימה כדי לבדוק התאמה ל־LensMoo.", 16f, Color.LTGRAY)
+        label("חיבור ישיר בלבד  ·  SPP", 19f, blue)
+        label("לבדיקות הבאות בלבד, סגור את LensMoo והשאר את המשקפיים מחוברים בבלוטות׳. בחר אותם מהרשימה כדי לבדוק התאמה ל־LensMoo.", 16f, Color.LTGRAY)
         action("בחירת משקפיים ובדיקת LensMoo", true) { choose() }
         status = label("ממתין לבחירה • הבדיקה אינה מפעילה מצלמה", 16f, Color.WHITE).apply {
             background = card(0xff15263b.toInt())
@@ -87,10 +94,15 @@ class LensLabActivity : Activity() {
             runListen(d)
         }
         label("בדיקת מזהה", 19f, blue)
-        label("הדבק את המזהה המדויק של המשקפיים שלך. אפשר לבדוק את ה־Device ID שמופיע ב־About Device. אין להזין סיסמה. הבדיקה אינה מפעילה מצלמה או מסנכרנת שעון.", 15f, Color.LTGRAY)
+        label("רק אם כבר יש לך מזהה בעלים מאומת של חשבון LensMoo. לפי דגמים דומים הוא כולל 32 תווים (0–9, A–F). אין להזין Device ID, סיסמה או דוא״ל. הבדיקה לא מפעילה מצלמה ולא מסנכרנת שעון.", 15f, Color.LTGRAY)
         owner = EditText(this).apply {
-            hint = "Device ID / Owner ID"; textDirection = View.TEXT_DIRECTION_LTR; isSingleLine = true; isSaveEnabled = false
+            hint = "LensMoo Owner ID"; textDirection = View.TEXT_DIRECTION_LTR; isSingleLine = true; isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { gate.reset() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
         }
@@ -98,10 +110,8 @@ class LensLabActivity : Activity() {
         action("בדיקת מזהה בלבד", true) {
             val d = selected ?: return@action message("קודם בחר את המשקפיים והשלם בדיקת התאמה.")
             val id = owner.text.toString().trim()
-            if (id.isBlank() || id.toByteArray().size > 255 || id.any { it.isISOControl() }) {
-                return@action message("נדרש מזהה מלא בשורה אחת. יש לשמור את כל המקפים.")
-            }
-            runCheck(d, id, null, checkOnly = true)
+            val ticket = gate.begin(id) ?: return@action message("הפורמט אינו תואם למזהה החשבון המתועד. לא נשלח דבר. אפשר לדלג על הבדיקה.")
+            runCheck(d, id, null, ticket = ticket)
         }
         label("חיבור מלא  ·  אחרי אישור המזהה", 18f, blue)
         label("בדיקת הסוללה והשידור מבצעים חיבור מלא שכולל סנכרון שעון.", 14f, Color.LTGRAY)
@@ -127,6 +137,7 @@ class LensLabActivity : Activity() {
         if (list.isEmpty()) { status.text = "אין מכשירים מצומדים. יש לצמד את המשקפיים בהגדרות הטלפון."; return }
         AlertDialog.Builder(this).setTitle("בחר משקפי LensMoo")
             .setItems(list.map { it.name ?: "מכשיר • " + it.address.takeLast(5) }.toTypedArray()) { _, i ->
+                gate.reset()
                 selected = null
                 owner.text.clear()
                 runCheck(list[i], null, null)
@@ -136,7 +147,7 @@ class LensLabActivity : Activity() {
     private fun full(video: Boolean) {
         val d = selected ?: return message("יש להשלים בדיקת התאמה קודם.")
         val id = owner.text.toString().trim()
-        if (id.toByteArray().size !in 1..255) return message("נדרש Owner ID מאומת לחיבור מלא.")
+        if (!gate.allowsFull(id)) return message("יש להשלים בהצלחה בדיקת מזהה בלבד לפני חיבור מלא.")
         if (!video) { runCheck(d, id, null); return }
         waitingForSurface = true
         val surface = SurfaceView(this)
@@ -168,9 +179,10 @@ class LensLabActivity : Activity() {
     }
 
     private fun message(value: String) { status.text = value; page.smoothScrollTo(0,0) }
-    private fun runCheck(device: BluetoothDevice, id: String?, surface: Surface?, stop: Button? = null, checkOnly: Boolean = false) {
+    private fun runCheck(device: BluetoothDevice, id: String?, surface: Surface?, stop: Button? = null, ticket: Long? = null) {
         if (busy) return
         busy = true; running = true
+        owner.isEnabled = false
         actions.forEach { it.isEnabled = false }
         val lines = mutableListOf<String>()
         fun report(line: String) {
@@ -196,16 +208,16 @@ class LensLabActivity : Activity() {
                         }
                         runOnUiThread { selected = device }
                         report("✓ בדיקת LensMoo עברה. החיבור נסגר לפני אימות בעלים. המצלמה טרם נבדקה.")
-                    } else if (checkOnly) {
+                    } else if (ticket != null) {
                         val result = s.checkOwner(id) { current ->
                             step = current
                             if (current == "102E") report("✓ המכשיר זוהה. ממתין לאישור המזהה.")
                         }
+                        runOnUiThread { gate.finish(ticket, result) }
                         when (result) {
                             LensMooSession.OwnerResult.ACCEPTED -> report("✓ המזהה התקבל ב־102E. אפשר להמשיך לבדיקת סוללה.")
                             LensMooSession.OwnerResult.NOT_ACCEPTED -> {
                                 report("המזהה לא אושר ב־102E. אין לנסות וריאציות.")
-                                if (!LensMooProtocol.looksLikeAccountId(id)) report("לפי שני מקורות ציבוריים, המזהה הוא מזהה חשבון LensMoo בן 32 תווים הקסדצימליים, ולא מזהה מכשיר. הערך שהוזן בתבנית אחרת.")
                             }
                             LensMooSession.OwnerResult.UNKNOWN -> report("תשובה לא מוכרת ב־102E. אין מסקנה לגבי המזהה.")
                         }
@@ -222,11 +234,12 @@ class LensLabActivity : Activity() {
                 }
             } catch (e: Exception) {
                 val detail = (e as? GlassesException)?.messageHe ?: "בדוק שהמשקפיים פנויים ונסה שוב."
-                if (checkOnly) report("אין תוצאת אימות. לא ניתן לקבוע שהמזהה שגוי.")
+                if (ticket != null) report("אין תוצאת אימות. לא ניתן לקבוע שהמזהה שגוי.")
                 report("נעצר בשלב $step • $detail" + if (step == "וידאו") "\nודא שמצלמת המשקפיים כבויה." else "")
             } finally {
                 runOnUiThread {
                     if (root.childCount > 1) root.removeViewAt(1)
+                    owner.isEnabled = true
                     actions.forEach { it.isEnabled = true }
                     running = false; busy = false
                 }
@@ -313,6 +326,8 @@ class LensLabActivity : Activity() {
 
     override fun onPause() {
         running = false
+        gate.reset()
+        owner.text.clear()
         if (waitingForSurface) { waitingForSurface = false; root.removeViewAt(1) }
         super.onPause()
     }

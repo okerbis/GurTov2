@@ -64,7 +64,7 @@ class LensToolsActivity : Activity() {
             setOnClickListener { click() }
             panel.addView(this,-1,-2)
         }
-        label("JARVIS   /   LENS LAB     04",14f,blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     05",14f,blue).gravity = Gravity.END
         label("צבע מתמונה",24f,Color.WHITE)
         label("שתף תמונה מהאלבום או בחר קובץ. גע בפריט כדי לבדוק את הצבע שלו. התאורה יכולה לשנות את התוצאה.")
         action("בחירת תמונה") {

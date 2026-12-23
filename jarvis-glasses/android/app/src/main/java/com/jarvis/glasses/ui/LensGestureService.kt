@@ -21,7 +21,7 @@ import com.jarvis.glasses.glasses.MediaKeys
 import com.jarvis.glasses.glasses.TapGrouper
 
 /**
- * Lens Lab 04: holds the media-button claim for a limited time so taps can be tested with the screen off, locked
+ * Lens Lab 05: holds the media-button claim for a limited time so taps can be tested with the screen off, locked
  * or another app in front. Visible notification with Stop; ends by itself. If the user picked a talk gesture,
  * it answers "Yes, sir?" with the phone's local English voice to measure gesture-to-voice latency. No microphone,
  * no network, no PC.
@@ -32,7 +32,8 @@ class LensGestureService : Service() {
     private var grouper = TapGrouper(0)
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private val pendingTalk = HashMap<String, Long>()
+    private val pendingTalk = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var windowMs = 0L
     private var count = 0
     private val expire = Runnable { stopSelf() }
     private val poll = object : Runnable {
@@ -41,6 +42,11 @@ class LensGestureService : Service() {
     private val onEntry: (LensGestureHub.Entry) -> Unit = { e ->
         count++
         notifyCount()
+        val learned = LensGestureHub.tapWindow(this)
+        if (learned != windowMs) {
+            windowMs = learned
+            grouper = TapGrouper(windowMs)
+        }
         grouper.add(e.hit).forEach(::gesture)
     }
 
@@ -78,7 +84,8 @@ class LensGestureService : Service() {
                 }
             }
         }
-        grouper = TapGrouper(LensGestureHub.tapWindow(this))
+        windowMs = LensGestureHub.tapWindow(this)
+        grouper = TapGrouper(windowMs)
         claim?.autoReclaim = intent?.getBooleanExtra("autoReclaim", false) == true
         claim?.claim(audible = intent?.getBooleanExtra("audible", false) == true)
         handler.removeCallbacks(expire); handler.postDelayed(expire, minutes * 60_000L)
@@ -88,11 +95,12 @@ class LensGestureService : Service() {
 
     private fun gesture(g: com.jarvis.glasses.glasses.Gesture) {
         val talk = LensGestureHub.talkGesture(this) ?: return
-        if (g != talk) return
+        if (g != talk || !ttsReady) return
+        pendingTalk.clear()
         LensGestureHub.talks++
         val id = "talk${LensGestureHub.talks}"
         pendingTalk[id] = LensGestureHub.log.lastOrNull()?.hit?.atMs ?: SystemClock.uptimeMillis()
-        if (ttsReady) tts?.speak("Yes, sir?", TextToSpeech.QUEUE_FLUSH, null, id)
+        tts?.speak("Yes, sir?", TextToSpeech.QUEUE_FLUSH, null, id)
     }
 
     private fun startForegroundCompat(n: Notification) = startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -105,7 +113,7 @@ class LensGestureService : Service() {
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("JARVIS Lens Lab 04")
+            .setContentTitle("JARVIS Lens Lab 05")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

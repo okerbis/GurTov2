@@ -122,14 +122,10 @@ MediaSession (plus a short silent `USAGE_MEDIA` clip) and the learned gesture ca
 starts playing takes the keys back; JARVIS re-claims only when music stops and the app is reopened, never by force.
 No key is taken while the setting is off. Gesture work is proven in the lab (`com.jarvis.glasses.lenslab04`) first.
 
-**D-029 — The "Owner ID" is the user's LensMoo account id, not a device code; JARVIS never derives, guesses or
-captures it.** *Two independent public sources, and a second user-supplied report, show the `102E` bind takes a
-32-hex LensMoo account id validated offline by the firmware. This explains the field result that the Device ID was
-rejected.* JARVIS sends only the exact value the user enters (one documented reconnect, bindType 2), never a variant;
-after a rejection it only hints at the 32-hex format. It never binds, unbinds or powers off, so the official pairing
-is untouched. The id is a credential: Keystore-encrypted on the phone, never in Git, logs, chat or a screenshot, and
-never sent to the PC. The Bluetooth-snoop-log route to read one's own account id is documented as a user decision in
-`docs/OWNER_ID_RESEARCH.md`; this project builds and commits no extractor, and the repo is public.
+**D-029 — Treat owner authorization as sensitive.** Related models suggest a 32-hex account credential.
+The E13C-3 has only rejected the hardware identifier so far. There is no verified self-service source.
+Lens Lab 05 rejects other shapes locally and requires a successful explicit reconnect before full tests.
+Never derive, capture, guess, log or publish an ID. Keep existing app pairing intact.
 
 **D-030 — Voice through the glasses needs no owner ID; the camera does.** *The microphone works as a standard
 Bluetooth headset (HFP/SCO) and the speaker over A2DP, with no bind; photo and live view over SPP require the owner
