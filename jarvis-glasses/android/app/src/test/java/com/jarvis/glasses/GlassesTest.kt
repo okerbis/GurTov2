@@ -105,7 +105,8 @@ class GlassesTest {
 
     /** Device side of the documented LensMoo flows (not a firmware model). */
     private class SimDevice(private val pipe: Pipe, val owner: String = "owner-123", val battery: Int = 76,
-                            val photo: ByteArray = jpeg(5000), val ignoreUrn: String? = null) {
+                            val photo: ByteArray = jpeg(5000), val ignoreUrn: String? = null,
+                            val unexpectedOwner: Boolean = false) {
         val seen = mutableListOf<String>()
         private var order = 0
         private val photos = mutableListOf("IMG_0001.jpg")
@@ -145,9 +146,9 @@ class GlassesTest {
             when (n.urn) {
                 "0002" -> reply("0002", n.pkg, LensMooProtocol.deviceAuthResponse(n.data))
                 "102E" -> {
-                    val len = n.data[17].toInt()
+                    val len = n.data[17].toInt() and 255
                     val got = String(n.data, 18, len)
-                    reply("102E", n.pkg, if (got == owner) byteArrayOf(2, 0) else byteArrayOf(2, 1))
+                    reply("102E", n.pkg, if (unexpectedOwner) byteArrayOf(0) else if (got == owner) byteArrayOf(2, 0) else byteArrayOf(2, 1))
                 }
                 "1001" -> reply("1001", n.pkg, JSONObject().put("prod_mode", "XKOENPRO-SIM").put("soft_ver", "0.0.0").toString().toByteArray())
                 "1003" -> reply("1003", n.pkg, byteArrayOf(0, battery.toByte()))
@@ -197,6 +198,42 @@ class GlassesTest {
         try { s.probe { step = it }; fail() } catch (_: GlassesException) {}
         assertEquals("0002", step)
         assertFalse(s.isOpen)
+    }
+
+    @Test fun checkOnlyClosesBeforeClockOrMedia() {
+        val id = "EXAMPLE-ID---"
+        for (expected in LensMooSession.OwnerResult.values()) {
+            val pipe = Pipe()
+            val sim = SimDevice(pipe, owner = id, unexpectedOwner = expected == LensMooSession.OwnerResult.UNKNOWN)
+            val session = LensMooSession(pipe, replyTimeoutMs = 800)
+            session.startReader()
+            val input = if (expected == LensMooSession.OwnerResult.NOT_ACCEPTED) "other" else id
+            assertEquals(expected, session.checkOwner(input))
+            assertEquals(listOf("0001", "0002", "7100", "102E"), sim.seen)
+            assertFalse(session.isOpen)
+        }
+    }
+
+    @Test fun checkOnlyTimeoutIsNotARejection() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe, ignoreUrn = "102E")
+        val s = LensMooSession(pipe, replyTimeoutMs = 400)
+        s.startReader()
+        try { s.checkOwner("example"); fail() } catch (e: GlassesException) {
+            assertTrue(e.messageHe.contains("102E"))
+        }
+        assertFalse(s.isOpen)
+        assertEquals(1, sim.seen.count { it == "102E" })
+    }
+
+    @Test fun checkOnlyInvalidInputNeverSent() {
+        for (invalid in listOf("", "   ", "a\nb", "x".repeat(256))) {
+            val pipe = Pipe()
+            val s = LensMooSession(pipe)
+            try { s.checkOwner(invalid); fail() } catch (_: IllegalArgumentException) {}
+            assertFalse(s.isOpen)
+            assertEquals(0, pipe.fromPhone.available())
+        }
     }
 
     @Test fun previewRequiresAuthorization() {

@@ -150,15 +150,33 @@ class LensMooSession(
         }
     }
 
+    enum class OwnerResult { ACCEPTED, NOT_ACCEPTED, UNKNOWN }
+
+    private fun reconnect(ownerId: String, stage: (String) -> Unit): OwnerResult {
+        val bytes = ownerId.toByteArray()
+        require(ownerId.isNotBlank() && bytes.size in 1..255 && ownerId.none { it.isISOControl() })
+        identifyDevice(stage)
+        stage("102E")
+        val reply = request("102E", byteArrayOf(2) + ByteArray(16) + byteArrayOf(bytes.size.toByte()) + bytes, 3)
+        return when {
+            reply.contentEquals(byteArrayOf(2, 0)) -> OwnerResult.ACCEPTED
+            reply.size == 2 && reply[0].toInt() == 2 -> OwnerResult.NOT_ACCEPTED
+            else -> OwnerResult.UNKNOWN
+        }
+    }
+
+    /** One normal reconnect check for the exact ID supplied by the user. No follow-up commands. */
+    fun checkOwner(ownerId: String, stage: (String) -> Unit = {}): OwnerResult = synchronized(operations) {
+        try { reconnect(ownerId, stage) } finally { close() }
+    }
+
     /** Handshake order from PR #32. [ownerId] must match the glasses' owner record. */
     fun handshake(ownerId: String): Info = synchronized(operations) {
-        val owner = ownerId.toByteArray()
-        require(owner.size in 1..255) { "Owner ID length" }
         try {
-            identifyDevice {}
-            val ownerReply = request("102E", byteArrayOf(2) + ByteArray(16) + byteArrayOf(owner.size.toByte()) + owner, 3)
-            if (!ownerReply.contentEquals(byteArrayOf(2, 0))) {
-                throw GlassesException("המשקפיים דחו את מזהה הבעלים (Owner ID). בדוק את המזהה באפליקציית LensMoo.")
+            when (reconnect(ownerId) {}) {
+                OwnerResult.ACCEPTED -> Unit
+                OwnerResult.NOT_ACCEPTED -> throw GlassesException("המשקפיים לא אישרו את מזהה הבעלים (Owner ID).")
+                OwnerResult.UNKNOWN -> throw GlassesException("תשובת האימות אינה מוכרת. לא ניתן לאשר את המזהה.")
             }
             request("7110")
             val now = Date()

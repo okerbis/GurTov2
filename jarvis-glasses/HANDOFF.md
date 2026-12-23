@@ -1,5 +1,20 @@
 # Handoff
 
+## 2026-12-23 · Lens Lab 0.2.0
+
+Use JARVIS Lens Lab 02, package com.jarvis.glasses.lenslab02, installed beside the first test build.
+Run bash android/lenslab/build.sh with the same SDK, Gradle and JDK requirements as 0.1.0.
+Read HARDWARE_VALIDATION.md before testing. For owner-check diagnostics only request the outcome
+and stage. Never request a screenshot of a filled credential, an account password or a device ID.
+Do not contact the vendor. A successful check is only a reconnect response and does not persist
+authorization. Leave the notification-enabled JARVIS build installed and paired.
+
+The tools page can also open one content URI from a gallery, share target or Android document picker.
+An imported still is independent of SPP. No image, serial or key is sent to the PC by the lab.
+Speech uses a local English Android voice if available. The 30-second media test plays a short cue
+and registers a foreground Android MediaSession. It cannot authenticate the source of a key and
+will not detect proprietary camera commands. Delivery depends on media routing. No background capture.
+
 ## 2026-12-23 · Lens Lab 0.1.0
 
 Use the standalone Bluetooth-only Lens Lab first. Build with bash android/lenslab/build.sh

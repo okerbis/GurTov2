@@ -1,12 +1,16 @@
 # Hardware validation — XK One Pro glasses
 
-Updated 2026-12-23. LensMoo companion observations are user reports. Direct JARVIS access is unverified.
+Updated 2026-12-23. LensMoo companion observations are user reports. Lens Lab prefix success observed on the phone. Owner and media access remain unverified.
 
 ## Lens Lab first run
 1. Stop the official companion, keep the existing Bluetooth bond and open Lens Lab.
 2. Select the glasses explicitly. The probe closes after SPP and 0001 / 0002 / 7100.
    This tests the device response, not owner authorization, battery or media.
-3. Only with an existing verified Owner ID, optionally choose battery or local display.
+3. Optionally test the exact existing identifier displayed for your own paired device using
+   the identifier-only check. It performs one standard 102E reconnect request and closes.
+   Only an affirmative response counts. A timeout or unknown reply is inconclusive.
+   Do not try permutations or share identifiers. This does not establish how other devices behave.
+4. Only after confirmation, optionally choose battery or local display.
    A full handshake includes clock synchronization. The lab does not persist the ID.
    The viewer uses 5720 and 0x1e per [the upstream implementation](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK/blob/15ffa4cb459ee4ebce014df273a7708fbdc5306d/android/docs/LENSMOO.md).
    It requests stop on pause, after a minute or decoder timeout, waiting for 5710 idle.
@@ -33,7 +37,7 @@ real-device evidence we have; our Galaxy Z Flip 5 and the user's unit are untest
 
 ## Which family is the user's "XK One Pro"?
 The E13C-3 (1.0.0) uses LensMoo despite its xk one name. The shared classifier is a hint.
-Use manual selection. The transport has not been verified on this model.
+Use manual selection. The SPP prefix succeeded on this model. Live media routing remains untested.
 
 | Bluetooth name | Family | JARVIS support today |
 |---|---|---|
@@ -89,10 +93,10 @@ The `102E` step needs the **owner ID**, which PR #32 defines as "the device auth
 password" and leaves to manual configuration: upstream does not document how to obtain it. A wrong value fails the
 handshake with an actionable Hebrew error ("Owner ID"), which our simulator test covers.
 
-Use a confirmed authorization ID from the provider. Do not guess, enter a password, share it
+The About Device field is not documented as an Owner ID. Test only the exact user-supplied value on its own device. Do not guess, enter a password, share it
 or treat an About Device identifier as proof of ownership.
 
-The ID is stored on the phone only, encrypted with an Android Keystore key (`SecureStore.kt`). It is never sent to the
+The standalone lab only holds the input in memory. The main client settings store the ID on the phone only, encrypted with an Android Keystore key (`SecureStore.kt`). It is never sent to the
 PC and is not part of the hardware report.
 
 ## Full validation procedure

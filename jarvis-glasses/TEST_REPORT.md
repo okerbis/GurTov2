@@ -1,5 +1,15 @@
 # Test report
 
+## 2026-12-23 · Lens Lab 0.2.0
+
+* Android staging build successful. 108 JVM tests passed including Python contract tests.
+* Simulator covers one reconnect, unknown reply, rejection, timeout, success, no subsequent
+  clock/media commands and no requests for invalid input. Sampling tests include image edges.
+* Independent APK signature verified. Manifest checked for Bluetooth-only permissions, new
+  package name and a single-image share filter. No physical install of this version tested.
+* User-reported 0.1.0 SPP prefix passed. Owner ID acceptance, display, speaker route, key
+  routing and photo import remain unverified on the E13C-3 / Android combination.
+
 ## 2026-12-23 · Lens Lab 0.1.0
 
 * Standalone APK built using JDK 17 and Android build-tools 35.0.0. Signature verified by apksigner;

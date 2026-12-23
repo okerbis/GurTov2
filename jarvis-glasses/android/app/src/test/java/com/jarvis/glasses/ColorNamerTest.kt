@@ -1,11 +1,24 @@
 package com.jarvis.glasses
 
 import com.jarvis.glasses.vision.ColorNamer
+import com.jarvis.glasses.vision.PhotoSpot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ColorNamerTest {
+    @Test fun transparentMarginsAndInvalidPointsAreIgnored() {
+        assertEquals(null, PhotoSpot.area(-1f, 0f, 4, 4))
+        assertEquals(null, PhotoSpot.area(0f, 4f, 4, 4))
+        assertEquals(null, PhotoSpot.area(Float.NaN, 0f, 4, 4))
+    }
+
+    @Test fun spotStaysInsideTheImage() {
+        assertEquals(PhotoSpot.Area(0,0,1,1), PhotoSpot.area(0f,0f,1,1))
+        assertEquals(PhotoSpot.Area(2,2,2,2), PhotoSpot.area(3.8f,3.1f,4,4))
+        assertEquals(PhotoSpot.Area(630,350,21,21), PhotoSpot.area(640f,360f,2400,2400))
+    }
+
     @Test fun matchesPythonGoldenVectors() {
         val rows = Golden.array("color_names.json")
         assertTrue(rows.length() > 300)

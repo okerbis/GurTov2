@@ -1,5 +1,13 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-23 · Lens Lab 0.2.0
+
+Field observation on E13C-3 firmware 1.0.0: the user provided a Lens Lab screenshot showing
+SPP and the 0001 / 0002 / 7100 prefix completed. Owner reconnect, battery, camera, buttons and
+media transport on this unit remain unverified. No hardware promotion. No authorization ID in Git.
+The second lab adds a single owner check, a foreground media-key test and offline colour sampling
+for a user-selected or shared picture.
+
 ## 2026-12-23 · Lens Lab 0.1.0
 
 E13C-3 firmware 1.0.0 works with the official LensMoo app under an xk one Bluetooth name.
