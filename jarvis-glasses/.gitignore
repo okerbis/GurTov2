@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Local runtime data and secrets – never commit
+secrets.toml
+jarvis.toml
+*.pem
+*.key
+*.sqlite3
+data/
+audit-*.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.keystore
+android/*.jks
+android/.idea/
+*.apk
+*.aab
+smoke-*.json
+
+audit-summary.txt

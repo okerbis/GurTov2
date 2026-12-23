@@ -1,0 +1,45 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jarvis.glasses.lenslab04"
+    android:versionCode="4" android:versionName="0.4.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <!-- Gesture test: a visible, time-limited media-playback service holds the media buttons. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+    <application android:label="JARVIS Lens Lab 04" android:allowBackup="false" android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="com.jarvis.glasses.ui.LensLabActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.jarvis.glasses.ui.LensToolsActivity" android:exported="true"
+            android:label="JARVIS Lens Lab 04"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.jarvis.glasses.ui.LensGestureActivity" android:exported="false"
+            android:label="Lens Lab gestures" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"/>
+        <service android:name="com.jarvis.glasses.ui.LensGestureService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
+        <!-- Started by Android's Bluetooth service when a headset asks for voice recognition. -->
+        <activity android:name="com.jarvis.glasses.ui.LensVoiceCommandActivity" android:exported="true"
+            android:label="JARVIS Lens Lab 04" android:excludeFromRecents="true" android:noHistory="true"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

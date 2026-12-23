@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>JARVIS Viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #eee; font-family: system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage img { max-width: 100vw; max-height: 100vh; object-fit: contain; }
+  #stage iframe { width: 100vw; height: 100vh; border: 0; background: #fff; }
+  #caption { position: fixed; bottom: 2vh; left: 0; right: 0; text-align: center; font-size: 3vh; text-shadow: 0 0 8px #000; }
+  #status { position: fixed; top: 1vh; left: 1vw; font-size: 1.6vh; opacity: .55; }
+  #counter { position: fixed; bottom: 2vh; left: 2vw; font-size: 2vh; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="idle">JARVIS – ממתין לתוכן</div></div>
+<div id="caption"></div>
+<div id="counter"></div>
+<div id="status">מתחבר…</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const screen = params.get('screen') || '1';
+  const stage = document.getElementById('stage');
+  const caption = document.getElementById('caption');
+  const counter = document.getElementById('counter');
+  const statusEl = document.getElementById('status');
+  let slides = [], slide = 0, retry = 500;
+
+  function showImage(b64, text) {
+    stage.innerHTML = '';
+    const img = new Image();
+    img.src = 'data:image/jpeg;base64,' + b64;
+    stage.appendChild(img);
+    caption.textContent = text || '';
+  }
+  function render(item) {
+    counter.textContent = '';
+    if (item.kind === 'image') { slides = []; showImage(item.jpeg_b64, item.caption); }
+    else if (item.kind === 'slides') { slides = item.images_b64 || []; slide = 0; showSlide(); }
+    else if (item.kind === 'url') {
+      slides = []; caption.textContent = '';
+      stage.innerHTML = '';
+      const f = document.createElement('iframe');
+      f.src = item.url; f.referrerPolicy = 'no-referrer';
+      stage.appendChild(f);
+    }
+  }
+  function showSlide() {
+    if (!slides.length) return;
+    slide = (slide + slides.length) % slides.length;
+    showImage(slides[slide], '');
+    counter.textContent = (slide + 1) + ' / ' + slides.length;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!slides.length) return;
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { slide++; showSlide(); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { slide--; showSlide(); }
+  });
+  function connect() {
+    const ws = new WebSocket('ws://' + location.host + '/viewer/ws?screen=' + encodeURIComponent(screen));
+    ws.onopen = () => { statusEl.textContent = 'מסך ' + screen; retry = 500; };
+    ws.onmessage = (ev) => { try { render(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+    ws.onclose = () => { statusEl.textContent = 'מנותק – מתחבר מחדש…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); };
+  }
+  connect();
+</script>
+</body>
+</html>

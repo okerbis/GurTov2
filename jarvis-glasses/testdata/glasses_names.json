@@ -1,0 +1,58 @@
+[
+ {
+  "name": "XKOENPRO-12",
+  "family": "LENSMOO"
+ },
+ {
+  "name": "xkoenpro_a1",
+  "family": "LENSMOO"
+ },
+ {
+  "name": "LensMoo Glass",
+  "family": "LENSMOO"
+ },
+ {
+  "name": "XK One Pro",
+  "family": "TUNEBUDS"
+ },
+ {
+  "name": "TuneBuds AI",
+  "family": "TUNEBUDS"
+ },
+ {
+  "name": "AB Mate X",
+  "family": "TUNEBUDS"
+ },
+ {
+  "name": "HeyCyan W610",
+  "family": "HEYCYAN"
+ },
+ {
+  "name": "O_1234",
+  "family": "HEYCYAN"
+ },
+ {
+  "name": "Q_ABCD",
+  "family": "HEYCYAN"
+ },
+ {
+  "name": "XK-O2",
+  "family": "AMBIGUOUS_XK"
+ },
+ {
+  "name": "xk pro",
+  "family": "AMBIGUOUS_XK"
+ },
+ {
+  "name": "Galaxy Buds2",
+  "family": "UNKNOWN"
+ },
+ {
+  "name": "",
+  "family": "UNKNOWN"
+ },
+ {
+  "name": "Smart Glasses",
+  "family": "UNKNOWN"
+ }
+]
