@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-23 · Latest real-device results and next sprint (supersedes older unverified statements)
+
+User reports Lens Lab 0.3.0 button test **worked** on XK One Pro 18, E13C-3, firmware 1.0.0, Bluetooth name xk one_9EE3, LensMoo. Exact key codes, gesture mapping, locked-screen/background behavior and exclusive media routing remain unverified. Earlier imported-image color speech worked; earlier button test did not and gestures triggered music. User also reported George voice and notification reading working. SPP probe passed before owner authentication; Device ID did not establish authorization. Official app live preview reportedly works offline. Direct camera access remains unverified.
+
+Next agent: read AGENTS.md and current code; reconcile PROJECT_STATE.md and TASKS.md with these field reports. Prioritize gesture mapping, background/locked-screen tests, opt-in media session routing and connecting a verified gesture to JARVIS voice conversation. Keep working Full app and pairing intact; use separate lab build first. Compare public sources https://github.com/Zdycomp/p3-companion and https://github.com/beneduzi/xk-one-pro-sdk and CyanBridge PR 32; verify compatibility and licenses before porting. Investigate documented owner provisioning and legitimate local pairing/account export options; do not contact vendor or developers (explicit user preference). Do not assume hardware ID equals owner ID or publish credentials. No firmware changes. Build/test next APK and update handoff with actual results and remaining blockers.
+
 ## 2026-12-23 · Lens Lab 0.3.0
 
 Install JARVIS Lens Lab 03 alongside the earlier builds. Use the top photo/buttons tool.
