@@ -144,6 +144,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         web.onResume(); web.resumeTimers()
         js("JarvisCC.pause(false)")
         if (JarvisCore.pcConnected) JarvisCore.refreshPcData()
+        if (JarvisCore.prefs.glassesTalk) { JarvisCore.applyGesturePrefs(reclaim = true); JarvisService.start(this) }
         JarvisCore.notificationsChanged(emptyList())
         refresh()
     }
@@ -461,6 +462,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "voice" -> { p.speakReplies = on; if (!on) JarvisCore.voice.stop() }
             "george" -> { p.pcVoice = on; JarvisCore.voice.stop(); JarvisCore.applyVoicePrefs() }
             "voiceFallback" -> { p.phoneVoiceFallback = on; JarvisCore.applyVoicePrefs() }
+            "glassesTalk" -> if (!on) { p.glassesTalk = false; JarvisCore.applyGesturePrefs() }
+                else ensure(listOf(Manifest.permission.RECORD_AUDIO)) { learnGesture() }
             "notes" -> { p.watchNotifications = on; NotificationCenter.preferencesChanged(); if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
             "english" -> p.alwaysEnglish = on
             "alerts" -> p.proactiveAlerts = on
@@ -516,13 +519,35 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 openTab("command")
                 JarvisCore.command("memory.forget", JSONObject().put("id", mid), "memory", "Forget")
             }
-            "settings" -> if (id == "voiceTest") {
+            "settings" -> if (id == "learnGesture") learnGesture()
+            else if (id == "voiceTest") {
                 openTab("command")
                 JarvisCore.voiceTest()
             } else if (id == "deleteHistory") AlertDialog.Builder(this, DIALOG)
                 .setMessage("Delete every stored notification from this phone? This cannot be undone.")
                 .setPositiveButton("Delete") { _, _ -> NotificationCenter.deleteHistory() }
                 .setNegativeButton("Keep", null).show()
+        }
+    }
+
+    // ------------------------------------------------------------------------- glasses gestures
+    /** Learns one gesture and turns "Glasses tap talks to JARVIS" on. Nothing changes if no tap arrives. */
+    private fun learnGesture() {
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("Teach the talk gesture")
+            .setMessage("Pause any music first. Then tap or swipe the glasses once, the way you want to call JARVIS.")
+            .setNegativeButton("Cancel") { _, _ -> JarvisCore.stopLearningGesture() }
+            .setOnCancelListener { JarvisCore.stopLearningGesture() }
+            .show()
+        JarvisCore.learnTalkGesture { g ->
+            if (dialog.isShowing) dialog.dismiss()
+            if (g == null) toast("No tap reached JARVIS. Pause the music, then try again.")
+            else {
+                JarvisCore.prefs.glassesTalk = true
+                JarvisCore.applyGesturePrefs()
+                JarvisService.start(this)   // keeps taps and the microphone working with the screen off
+                toast("${g.label()} now starts a voice command.")
+            }
+            refresh()
         }
     }
 

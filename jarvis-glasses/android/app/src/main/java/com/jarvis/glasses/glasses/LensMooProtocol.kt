@@ -42,6 +42,12 @@ object LensMooProtocol {
 
     data class Node(val pkg: Int, val urn: String, val format: Int, val data: ByteArray)
 
+    /**
+     * Two public sources (xk-one-pro-sdk, p3-companion) describe the 102E owner ID as a 32-character hexadecimal
+     * LensMoo account ID. Used only for a hint after a rejection: nothing is blocked and no variant is ever tried.
+     */
+    fun looksLikeAccountId(value: String): Boolean = Regex("^[0-9a-fA-F]{32}$").matches(value.trim())
+
     /** The node action field of a 0x30 frame (u16 at byte 22). */
     fun frameAction(frame: ByteArray): Int = frame.u16(22)
 

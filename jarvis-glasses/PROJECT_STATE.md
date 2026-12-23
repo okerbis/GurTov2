@@ -1,5 +1,31 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · gestures, opt-in talk, owner-ID research
+
+Field reports folded in: the Lens Lab 0.3.0 media-button test **worked** on the user's unit (E13C-3, fw 1.0.0);
+colour-from-image, George voice and notification reading work; the SPP prefix passes; the Device ID is **not** the
+owner ID. Nothing new is promoted to a verified hardware capability — these are user reports, not container tests.
+
+New this sprint (all **Implemented + Tested in the container, Unverified on the phone**):
+
+| Capability | Implemented | Tested | Verified on device | Notes |
+|---|---|---|---|---|
+| Pure-Kotlin gesture model: media-key→signal grouping, tap counting, gesture map, mapping wizard | yes | yes (`MediaGesturesTest`, 9) | no | `glasses/MediaGestures.kt`; no Android types, no identifiers recorded |
+| Media-button claim: MediaSession + silent USAGE_MEDIA clip, hand-back when music plays | yes | no (needs a phone) | no | `glasses/MediaButtonClaim.kt`; framework APIs only |
+| Lens Lab 0.4.0: gesture map, locked/background test, music hand-back, gesture→voice, VOICE_COMMAND catcher, SPP listen | yes | build + JVM | no | separate package `com.jarvis.glasses.lenslab04`, throwaway-signed |
+| Main app opt-in "Glasses tap talks to JARVIS" (default **off**) + learn-gesture | yes | yes (map/prefs JVM) | no | `Prefs.glassesTalk`/`talkGesture`; claims keys only while on; a music app takes them back |
+| SPP listen-only mode (prefix, then observe pushed node names/lengths; no new commands, no owner bind) | yes | yes (`GlassesTest`, simulator) | no | `LensMooSession.listen`; may see nothing before owner auth — inconclusive |
+| Account-ID format hint after a rejected `102E` (32-hex); never tries variants | yes | yes (`GlassesTest`) | no | `LensMooProtocol.looksLikeAccountId` |
+| Owner-ID + camera/voice research (docs only) | yes | n/a | n/a | `docs/OWNER_ID_RESEARCH.md`; voice via HFP/SCO needs **no** owner ID; camera does |
+
+Key research outcome: the "Owner ID" is the user's 32-hex LensMoo **account** id, not a device code (two independent
+sources; explains the Device ID failure). Voice through the glasses as a Bluetooth headset is **not** owner-gated;
+the camera over SPP is. `p3-companion` has no LICENSE file — facts only, no code port; `beneduzi` is MIT. The
+snoop-log owner-ID route is a user decision, not committed tooling. No firmware changes. See `DECISIONS.md`.
+
+Full 0.3.1 (`com.jarvis.glasses.full`, versionCode 6) is signed with the same container key as the delivered
+0.3.0, so `adb install -r` keeps pairing and notification access (or fails harmlessly if the CI build is installed).
+
 ## 2026-12-23 · Lens Lab 0.3.0
 
 Field report for 02: a selected photo's colour was spoken. Media buttons started music

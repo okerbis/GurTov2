@@ -16,6 +16,10 @@ import com.jarvis.glasses.glasses.Family
 import com.jarvis.glasses.glasses.GlassesAdapter
 import com.jarvis.glasses.glasses.GlassesEvent
 import com.jarvis.glasses.glasses.GlassesException
+import com.jarvis.glasses.glasses.Gesture
+import com.jarvis.glasses.glasses.KeyHit
+import com.jarvis.glasses.glasses.MediaButtonClaim
+import com.jarvis.glasses.glasses.MediaKeys
 import com.jarvis.glasses.net.Backoff
 import com.jarvis.glasses.net.JarvisConnection
 import com.jarvis.glasses.net.LinkState
@@ -165,6 +169,7 @@ object JarvisCore {
             voiceEvents)
         speech.beforeIdle = { voice.onPhoneIdle() }
         applyVoicePrefs()
+        applyGesturePrefs()
         val cm = app.getSystemService(ConnectivityManager::class.java)
         cm?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { main.post { connection?.kick() } }
@@ -690,6 +695,62 @@ object JarvisCore {
     fun pushToTalk() { awaitingCommand = false; if (voice.busy) voice.stop(); speech.listen(SpeechIO.Mode.COMMAND) }
 
     fun setHandsFree(on: Boolean) { speech.handsFree = on; ui?.onStateChanged() }
+
+    // ------------------------------------------------------------------------------- glasses gestures
+    // Opt-in (Settings → "Glasses tap talks to JARVIS", off by default). While on, JARVIS is the phone's media-button
+    // target until a music app plays; the learned gesture starts a voice command and other media keys are ignored.
+    @android.annotation.SuppressLint("StaticFieldLeak")   // holds the application context only
+    private var buttons: MediaButtonClaim? = null
+    private var learning: ((Gesture) -> Unit)? = null
+    private var cancelLearning: Runnable? = null
+    private var lastGestureTalk = 0L
+
+    val talkGesture: Gesture? get() = prefs.talkGesture?.let(Gesture::decode)
+    /** "off", "held" (taps reach JARVIS) or "music" (a music app played since and has the keys). */
+    val gestureState: String get() = buttons.let { b -> when { b == null -> "off"; b.likelyLost -> "music"; else -> "held" } }
+
+    /** Claims or releases the media keys to match the settings. With [reclaim], takes them back unless music plays. */
+    fun applyGesturePrefs(reclaim: Boolean = false) {
+        if (!initialized) return
+        val want = learning != null || (prefs.glassesTalk && talkGesture != null)
+        val b = buttons
+        when {
+            !want -> { b?.release(); buttons = null }
+            b == null -> buttons = MediaButtonClaim(app, "JARVIS", main, ::onGlassesKey) { ui?.onStateChanged(); dataChanged() }
+                .also { it.claim() }
+            reclaim && (b.likelyLost || !b.claimed) && !b.musicPlaying() -> b.claim()
+        }
+    }
+
+    private fun onGlassesKey(hit: KeyHit) {
+        val signal = MediaKeys.signal(hit.code) ?: return
+        val g = Gesture(signal, 1, hit.long)
+        val now = android.os.SystemClock.uptimeMillis()
+        learning?.let { done ->
+            learning = null; cancelLearning?.let(main::removeCallbacks); cancelLearning = null
+            lastGestureTalk = now   // a second key from the same gesture must not start talking straight away
+            prefs.talkGesture = g.encode()
+            done(g); applyGesturePrefs(); return
+        }
+        if (!prefs.glassesTalk || g != talkGesture || now - lastGestureTalk < 1500) return
+        lastGestureTalk = now
+        pushToTalk()
+    }
+
+    /** Waits up to [timeoutMs] for one glasses gesture and saves it as the talk gesture; null on timeout. */
+    fun learnTalkGesture(timeoutMs: Long = 12_000, done: (Gesture?) -> Unit) {
+        cancelLearning?.let(main::removeCallbacks)
+        val cancel = Runnable { if (learning != null) { learning = null; cancelLearning = null; applyGesturePrefs(); done(null) } }
+        cancelLearning = cancel
+        learning = { g -> done(g) }
+        if (buttons == null) applyGesturePrefs() else buttons?.claim()
+        main.postDelayed(cancel, timeoutMs)
+    }
+
+    /** The notification's Stop: let go of the keys until JARVIS is opened again (the setting stays on). */
+    fun releaseGestures() { stopLearningGesture(); buttons?.release(); buttons = null }
+
+    fun stopLearningGesture() { cancelLearning?.let { main.removeCallbacks(it); learning = null; cancelLearning = null; applyGesturePrefs() } }
 
     fun setWakeWords(words: List<String>) {
         val clean = words.map { it.trim() }.filter { it.isNotEmpty() }

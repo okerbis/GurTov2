@@ -62,8 +62,12 @@ class LensLabActivity : Activity() {
             setPadding(dp(22), dp(20), dp(22), dp(36))
         }
         page.addView(panel); root.addView(page); setContentView(root)
-        label("JARVIS   /   LENS LAB     03", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     04", 14f, blue).gravity = Gravity.END
         label("בדיקת המשקפיים", 28f, Color.WHITE)
+        val gestures = android.content.Intent(this, LensGestureActivity::class.java)
+        if (packageManager.queryIntentActivities(gestures, 0).isNotEmpty()) {
+            action("מחוות: מיפוי, מסך נעול ותשובה קולית", true) { startActivity(gestures) }
+        }
         action("צבע מתמונה  /  בדיקת לחצנים") {
             startActivity(android.content.Intent(this, LensToolsActivity::class.java))
         }
@@ -74,6 +78,13 @@ class LensLabActivity : Activity() {
             setPadding(dp(15), dp(16), dp(15), dp(16))
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
             setTextIsSelectable(true)
+        }
+        label("האזנה לאירועי מגע  ·  SPP", 19f, blue)
+        label("אחרי בדיקת ההתאמה: החיבור נשאר פתוח 60 שניות בלי אימות בעלים ובלי פקודות חדשות. נגע, החלק ולחץ על " +
+            "המשקפיים. יוצגו רק שמות הצמתים שהמשקפיים שולחים (כמו C001, C101, C107) ואורך הנתונים. אם לא מגיע דבר, אין מסקנה.", 15f, Color.LTGRAY)
+        action("האזנה ל־60 שניות") {
+            val d = selected ?: return@action message("קודם בחר את המשקפיים והשלם בדיקת התאמה.")
+            runListen(d)
         }
         label("בדיקת מזהה", 19f, blue)
         label("הדבק את המזהה המדויק של המשקפיים שלך. אפשר לבדוק את ה־Device ID שמופיע ב־About Device. אין להזין סיסמה. הבדיקה אינה מפעילה מצלמה או מסנכרנת שעון.", 15f, Color.LTGRAY)
@@ -192,7 +203,10 @@ class LensLabActivity : Activity() {
                         }
                         when (result) {
                             LensMooSession.OwnerResult.ACCEPTED -> report("✓ המזהה התקבל ב־102E. אפשר להמשיך לבדיקת סוללה.")
-                            LensMooSession.OwnerResult.NOT_ACCEPTED -> report("המזהה לא אושר ב־102E. אין לנסות וריאציות.")
+                            LensMooSession.OwnerResult.NOT_ACCEPTED -> {
+                                report("המזהה לא אושר ב־102E. אין לנסות וריאציות.")
+                                if (!LensMooProtocol.looksLikeAccountId(id)) report("לפי שני מקורות ציבוריים, המזהה הוא מזהה חשבון LensMoo בן 32 תווים הקסדצימליים, ולא מזהה מכשיר. הערך שהוזן בתבנית אחרת.")
+                            }
                             LensMooSession.OwnerResult.UNKNOWN -> report("תשובה לא מוכרת ב־102E. אין מסקנה לגבי המזהה.")
                         }
                     } else {
@@ -216,6 +230,47 @@ class LensLabActivity : Activity() {
                     actions.forEach { it.isEnabled = true }
                     running = false; busy = false
                 }
+            }
+        }
+    }
+
+    /** Prefix, then listen only; unsolicited node names and payload lengths are shown (never their values). */
+    private fun runListen(device: BluetoothDevice) {
+        if (busy) return
+        busy = true; running = true
+        actions.forEach { it.isEnabled = false }
+        val lines = mutableListOf<String>()
+        val start = SystemClock.elapsedRealtime()
+        val listening = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun report(line: String) {
+            synchronized(lines) { lines.add(line); while (lines.size > 40) lines.removeAt(1) }
+            val snapshot = synchronized(lines) { lines.joinToString("\n") }
+            runOnUiThread { if (!isDestroyed) message(snapshot) }
+        }
+        thread(name = "LensLab-listen") {
+            var step = "SPP"
+            var count = 0
+            try {
+                report("פתיחת חיבור Bluetooth • SPP")
+                LensMooSession(LensMooGlasses.openTransport(device), onNode = { urn, format, length ->
+                    if (listening.get() && count < 60) {
+                        count++
+                        val sec = (SystemClock.elapsedRealtime() - start) / 1000
+                        report("+${sec}s  ·  $urn  ·  format $format  ·  $length bytes")
+                    }
+                }).use { s ->
+                    s.startReader()
+                    s.listen({ stage ->
+                        step = stage
+                        if (stage == "listen") { listening.set(true); report("✓ מאזין 60 שניות. נגע, החלק ולחץ על המשקפיים.") }
+                    }, 60_000) { running }
+                }
+                report(if (count == 0) "לא התקבלו אירועים. ייתכן שהמשקפיים שולחים אותם רק אחרי אימות בעלים." else "הסתיים: $count אירועים.")
+            } catch (e: Exception) {
+                val detail = (e as? GlassesException)?.messageHe ?: "בדוק שהמשקפיים פנויים ושאפליקציית LensMoo סגורה."
+                report("נעצר בשלב $step • $detail")
+            } finally {
+                runOnUiThread { actions.forEach { it.isEnabled = true }; running = false; busy = false }
             }
         }
     }

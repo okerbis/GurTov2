@@ -27,10 +27,16 @@ Updated 2026-12-23. LensMoo companion observations are user reports. Lens Lab pr
 * **No account or provider workarounds.** The official app's account, cloud and terms are left alone.
 
 ## Sources
-| Source | What it covers | Licence |
-|---|---|---|
-| [CyanBridge `main`](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK) | HeyCyan SDK glasses and the TuneBuds / AB Mate family (`xk one`, `tunebuds`, `ab mate` names) | Apache-2.0 |
-| CyanBridge PR #32 (`android/docs/LENSMOO.md`, `LensMoo*.kt`) | LensMoo / XKOENPRO family over Classic Bluetooth SPP | Apache-2.0 |
+| Source | What it covers | Licence | Porting |
+|---|---|---|---|
+| [CyanBridge `main`](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK) | HeyCyan SDK glasses and the TuneBuds / AB Mate family (`xk one`, `tunebuds`, `ab mate` names) | Apache-2.0 | allowed, with notice |
+| CyanBridge PR #32 (`android/docs/LENSMOO.md`, `LensMoo*.kt`) | LensMoo / XKOENPRO family over Classic Bluetooth SPP | Apache-2.0 | ported (`LensMoo*.kt`), with notice |
+| [beneduzi/xk-one-pro-sdk](https://github.com/beneduzi/xk-one-pro-sdk) | Shenju XK One Pro / LensMoo W202 / W20; envelope, CRC, nodes, 102E layout, owner-ID analysis | MIT (© 2026 Gustavo Beneduzi) | allowed, with the MIT notice; nothing ported yet |
+| [Zdycomp/p3-companion](https://github.com/Zdycomp/p3-companion) | NovaSight P3 / Shenju XK; live view, mic routes, node map | **no LICENSE file** | **facts only — code not portable** until a licence is confirmed |
+
+A user-supplied second research report (2026-12-23) corroborates the owner-ID and protocol facts and adds the two
+microphone routes below. It is third-party research, not vendor fact; its claim that `p3-companion` is "MIT-licensed"
+conflicts with our own check (no LICENSE file), so the no-port rule stands. See `docs/OWNER_ID_RESEARCH.md`.
 
 PR #32 was validated upstream on **XKOENPRO-12, firmware 1.0.2, with a Pixel phone on Android 16**. That is the only
 real-device evidence we have; our Galaxy Z Flip 5 and the user's unit are untested.
@@ -59,7 +65,8 @@ DOCUMENTED = an upstream source describes it · UNTESTED = plausible, no source 
 | live_preview | DOCUMENTED (5720=1, 320×240 H.264; experimental in Lens Lab) | DOCUMENTED (RTSP over P2P Wi-Fi) |
 | physical_ai_button | DOCUMENTED (event C001) | UNTESTED |
 | photo_button | DOCUMENTED (seen as 5710=0 while streaming) | UNTESTED |
-| hfp_microphone | DOCUMENTED (Android 12+ SCO route) | DOCUMENTED (AI chat over SCO) |
+| hfp_microphone | DOCUMENTED (Android 12+ SCO route) — **needs no owner ID** | DOCUMENTED (AI chat over SCO) |
+| protocol_microphone (Opus) | DOCUMENTED (5750 act 3, head 0x1F; one source, E13C-5) — needs owner ID | UNTESTED |
 | hfp_speaker | DOCUMENTED (app-owned MediaPlayer on SCO) | UNTESTED (standard headset profile) |
 | wifi_transfer | UNSUPPORTED (not used by this family) | DOCUMENTED (P2P Wi-Fi + hotspot cleanup) |
 | on_device_wake_word | UNSUPPORTED (upstream: not included) | UNTESTED |

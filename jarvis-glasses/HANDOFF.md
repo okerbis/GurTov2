@@ -1,5 +1,44 @@
 # Handoff
 
+## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · what this sprint did (supersedes older unverified statements)
+
+Built on the field reports above. All container-verified unless noted; nothing ran on the phone, PC or glasses.
+
+**Done:**
+* **Gesture model** (`glasses/MediaGestures.kt`, pure Kotlin, 9 JVM tests): media keys → signals (play/pause/hook =
+  one TOGGLE), tap grouping (immediate or windowed with a per-tap-key fallback), a gesture map empty by default, and
+  a mapping wizard that flags which gestures can be told apart. Records key codes and times only — no identifiers.
+* **Media-button claim** (`glasses/MediaButtonClaim.kt`, framework APIs only): a MediaSession plus a short silent
+  `USAGE_MEDIA` clip to become the media-button target without taking audio focus; reports when a music app takes the
+  keys back; optional re-claim when music stops.
+* **Lens Lab 0.4.0** (`com.jarvis.glasses.lenslab04`): gesture-mapping wizard; a 3-minute foreground
+  `mediaPlayback` service logging taps with screen-on/locked/background flags; a music hand-back test; a
+  gesture→"Yes, sir?" latency demo; a `VOICE_COMMAND` catcher (headset long-press); and an **SPP listen-only** mode
+  (prefix, then observe pushed node names and lengths — no owner bind, no new commands).
+* **Main app opt-in** "Glasses tap talks to JARVIS" (default **off**; `Prefs.glassesTalk`/`talkGesture`): teaches one
+  gesture, then that gesture calls `pushToTalk()`. JARVIS holds the keys only while on and lets a music app take them
+  back. Full bumped to 0.3.1 / versionCode 6, same container key as the delivered 0.3.0 (`adb install -r` keeps
+  pairing, or fails harmlessly on a CI-signed install).
+* **Owner-ID + camera/voice research** (`docs/OWNER_ID_RESEARCH.md`, docs only): the owner ID is the user's **32-hex
+  LensMoo account id** (two public sources + a second user-supplied report), not a device code — which is why the
+  Device ID failed. **Voice through the glasses (HFP/SCO mic, A2DP speaker) needs no owner ID; the camera over SPP
+  does.** Ranked owner-ID routes (app screens → snoop log → …), all reversible, the snoop log a user decision.
+  `p3-companion` has **no LICENSE file** (facts only, no port); `beneduzi` is MIT. After a rejected `102E` the lab
+  only hints at the 32-hex format; it never tries variants, binds, unbinds or touches the pairing.
+
+**Verified this sprint:** Python 325 passed · Android 119/119 debug and staging · lint 0 errors · staging + full +
+lab APKs built and signed · render check ALL PASSED. Hashes in TEST_REPORT.md.
+
+**Remaining blockers (need the phone/user):** real media-button delivery and the gesture map; locked-screen and
+background delivery; the music hand-back; gesture→voice latency; the `VOICE_COMMAND` chooser; the SPP listen result;
+owner-ID acceptance; camera. And all PC/Windows paths.
+
+**Next agent:** triage U-23/U-24 (gesture report, opt-in talk) and promote what the phone confirms. By the owner-ID
+decision (U-25/U-26): voice-first over HFP/SCO (not owner-gated) can ship first; for camera, prefer a consented
+one-frame MediaProjection test (Lens Lab 05, no owner ID) before any SPP photo/preview that needs the id. Do **not**
+port `p3-companion` (no LICENSE); use `beneduzi` (MIT) and CyanBridge (Apache-2.0), each with its notice. No firmware
+changes; never derive, guess, capture or commit the owner ID. See D-028…D-031.
+
 ## 2026-12-23 · Dedicated Owner ID research workstream
 
 Run in parallel with gesture integration. Investigate documented ownership provisioning, official pairing/account recovery, public protocol implementations and related hardware families. Compare identifier semantics, firmware compatibility and evidence quality. Explore independent camera integration alternatives, including user-consented Android screen capture where supported. Deliver ranked hypotheses, source links, reversible validation steps, risks and prerequisites. No vendor/developer contact, credential guessing, firmware flashing or changes to the working pairing. Keep research separate from production changes and distinguish confirmed results from hypotheses.

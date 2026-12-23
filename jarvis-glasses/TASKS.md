@@ -25,8 +25,17 @@
 | U-20 | In JARVIS Full: Settings → "Speak a test line"; check George plays on the phone and through Bluetooth; try PC off → phone voice | voice validation |
 | U-21 | Optional AI: install Ollama + a local model, **or** Claude Code signed in with your subscription, extra usage off, then `enabled`/`subscription_attested` in jarvis.toml (docs/INTELLIGENCE.md); run `python -m jarvis status` | real conversation |
 | U-22 | Add priority contacts in Settings; check that triage announces them and stays quiet for group chatter | notification triage |
+| U-23 | Install **JARVIS Lens Lab 04** (`JARVIS-Lens-Lab-0.4.0.apk`) and open "מחוות". Pause music, run the mapping wizard, then the locked-screen test, the music hand-back and the voice reply. Copy the report (key names/times only) and share it | gesture mapping + routing |
+| U-24 | Update to **JARVIS Full 0.3.1** with `adb install -r` (keeps pairing). Settings → "Glasses tap talks to JARVIS" → teach the gesture. It is off until you turn it on | opt-in glasses talk |
+| U-25 | Read `docs/OWNER_ID_RESEARCH.md` and decide the owner-ID question (section 4). Voice through the glasses needs no owner ID; the camera does. The owner ID is a credential — never put it in Git, chat or a screenshot | owner-ID decision |
+| U-26 | Optional, your decision: the Bluetooth-snoop-log route to read your own LensMoo account id on your phone (O2 in the research doc). It reads your own traffic but goes against "leave the official app alone" — only if you want the camera over SPP | owner-ID capture |
 
 ## Agent backlog (priority order)
+0. Triage the Lens Lab 04 gesture report (U-23) and the opt-in talk run (U-24): confirm the learned gesture starts a
+   voice command with the screen off, and that a music app cleanly takes the keys back. Promote verified items.
+   Then, by the owner-ID decision (U-25/U-26): either Lens Lab 05 (consented one-frame MediaProjection test, no
+   owner ID) for camera, or, if the user supplies their account id, the SPP photo/preview path. Voice via HFP/SCO
+   (backlog 3) is not owner-gated and can go first. Do not port `p3-companion` (no LICENSE); `beneduzi` is MIT.
 1. Triage the phone and PC runs of 0.3.0 (U-18…U-22), then promote verified items in PROJECT_STATE.md.
    Follow-ups: English prompts in the hardware check (`core/HardwareValidation.kt`) · notification context for AI
    only through `SensitiveFilter.forAi` and local-only routing · optional Gmail OAuth (`docs/GMAIL_OAUTH.md`) ·

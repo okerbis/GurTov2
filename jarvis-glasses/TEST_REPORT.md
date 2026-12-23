@@ -1,5 +1,30 @@
 # Test report
 
+## 2026-12-23 · Lens Lab 0.4.0 + Full 0.3.1 · gestures, opt-in talk, owner-ID research
+
+Linux container. Nothing below ran on the phone, PC or glasses.
+
+| Check | Result |
+|---|---|
+| Python `pytest -q tests/` with the real Kokoro model | **325 passed**, 0 skipped |
+| Android `:app:testDebugUnitTest` | **119 passed**, 0 failed (new: `MediaGesturesTest` 9; `GlassesTest` +2: SPP listen-only, account-id hint) |
+| `:app:testStagingUnitTest` | **119 passed** |
+| Android `:app:lintDebug` | **0 errors**, 58 warnings (accepted classes: SharedPreferences KTX, static context, setText literals in the Kotlin-built lab/settings UI) |
+| `:app:assembleStaging` | `com.jarvis.glasses.test` 0.3.1-test, versionCode 6, apksigner OK (container debug key `cd50c6bb…`) |
+| `:app:assembleFull` | `com.jarvis.glasses.full` 0.3.1-full, versionCode 6, listener present, apksigner OK (same key as the delivered 0.3.0 → `adb install -r` updates in place), SHA-256 `245f366bbc260e5dda74d568fab4159883930570f9705827683b8e78bcd310ba` |
+| `lenslab/build.sh` | `com.jarvis.glasses.lenslab04` 0.4.0, versionCode 4; permissions BLUETOOTH(+CONNECT), FOREGROUND_SERVICE(+MEDIA_PLAYBACK), POST_NOTIFICATIONS; throwaway-signed, apksigner verified, SHA-256 `fd77f3851805e3549de50246a9ecb6657e4505873f13ca3a8de704a0400a4af1` |
+| `android/cc-dev/render-check.js` | **ALL PASSED** (approved UI unchanged; only settings rows added from Kotlin) |
+
+What the gesture tests cover (JVM, no hardware): play/pause/hook map to one TOGGLE signal; next/previous grouping;
+immediate and windowed tap counting with timeout and held-key handling, capped at five; gesture encode/decode;
+a gesture map that stays empty by default and keeps one gesture per action; the mapping wizard's distinct vs
+ambiguous detection and its identifier-free report. The SPP listen test asserts only the prefix is sent (no owner
+bind, no new commands) and that pushed node names/lengths are reported.
+
+Not run here: anything on the phone (media-button delivery, locked-screen behaviour, music hand-back, gesture→voice
+latency, the VOICE_COMMAND chooser, MediaProjection), the SPP listen result on real glasses, owner-ID acceptance,
+camera, and all PC/Windows paths.
+
 ## 2026-12-23 · Lens Lab 0.3.0
 
 Android staging assembled. 108 JVM tests passed. Standalone APK signed and verified, Bluetooth permissions only.

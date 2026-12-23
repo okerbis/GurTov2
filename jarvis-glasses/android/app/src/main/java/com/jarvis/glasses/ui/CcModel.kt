@@ -131,6 +131,15 @@ object CcModel {
         return o
     }
 
+    private fun glassesTalkLine(): String {
+        val g = JarvisCore.talkGesture
+        return when {
+            !JarvisCore.prefs.glassesTalk || g == null -> "Off: taps control music as before"
+            JarvisCore.gestureState == "music" -> "A music app has the taps now; open JARVIS to take them back"
+            else -> "${g.label()} starts a voice command; other keys are ignored"
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- pages
     private fun row(id: String, name: String, line: String, detail: String? = null, link: Boolean = false,
                     attention: Boolean = false, acts: List<CcAction> = emptyList()) = JSONObject()
@@ -239,6 +248,9 @@ object CcModel {
             sw("george", "George voice from the PC", JarvisCore.voiceDetail, p.pcVoice),
             sw("voiceFallback", "Phone voice when George is unavailable", if (p.phoneVoiceFallback) "Uses the phone's British voice" else "Off: text only, never a different voice", p.phoneVoiceFallback),
             row("voiceTest", "Test the voice", "Says one line with the current settings", acts = listOf(CcAction("voiceTest", "Speak"))),
+            sw("glassesTalk", "Glasses tap talks to JARVIS", glassesTalkLine(), p.glassesTalk && JarvisCore.talkGesture != null),
+            if (!p.glassesTalk || JarvisCore.talkGesture == null) null else row("talkGesture", "Talk gesture",
+                JarvisCore.talkGesture!!.label(), acts = listOf(CcAction("learnGesture", "Teach again"))),
             if (!hasNotificationHub) null else sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),
             sw("english", "Always answer in English", "Whatever language you speak", p.alwaysEnglish),
             sw("alerts", "Proactive alerts", if (hasNotificationHub) "Announce messages and reminders" else "Announce reminders", p.proactiveAlerts),

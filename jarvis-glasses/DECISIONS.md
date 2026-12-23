@@ -113,3 +113,31 @@ caps. Ollama stays first in the route.
 **D-027 — Notification triage is rules on the phone; notification text is never an instruction.** *Notifications
 are written by third parties.* Fixed rules rank them; only priority contacts break quiet hours; text addressing
 JARVIS is flagged and shown, never parsed as a command.
+
+**D-028 — Glasses taps reach JARVIS through a claimed media session, opt-in and default off.** *The firmware counts
+taps and sends standard Android media keys over AVRCP; the keys go to whichever app last played audio. The user's
+Lens Lab 0.3.0 test confirmed the keys reach a session on this phone, but earlier they started a music app instead.*
+"Glasses tap talks to JARVIS" is off until the user turns it on and teaches one gesture; while on, JARVIS holds a
+MediaSession (plus a short silent `USAGE_MEDIA` clip) and the learned gesture calls `pushToTalk()`. A music app that
+starts playing takes the keys back; JARVIS re-claims only when music stops and the app is reopened, never by force.
+No key is taken while the setting is off. Gesture work is proven in the lab (`com.jarvis.glasses.lenslab04`) first.
+
+**D-029 — The "Owner ID" is the user's LensMoo account id, not a device code; JARVIS never derives, guesses or
+captures it.** *Two independent public sources, and a second user-supplied report, show the `102E` bind takes a
+32-hex LensMoo account id validated offline by the firmware. This explains the field result that the Device ID was
+rejected.* JARVIS sends only the exact value the user enters (one documented reconnect, bindType 2), never a variant;
+after a rejection it only hints at the 32-hex format. It never binds, unbinds or powers off, so the official pairing
+is untouched. The id is a credential: Keystore-encrypted on the phone, never in Git, logs, chat or a screenshot, and
+never sent to the PC. The Bluetooth-snoop-log route to read one's own account id is documented as a user decision in
+`docs/OWNER_ID_RESEARCH.md`; this project builds and commits no extractor, and the repo is public.
+
+**D-030 — Voice through the glasses needs no owner ID; the camera does.** *The microphone works as a standard
+Bluetooth headset (HFP/SCO) and the speaker over A2DP, with no bind; photo and live view over SPP require the owner
+id.* So voice-first JARVIS-through-the-glasses is the unblocked path (it reuses the existing SCO routing in
+`SpeechIO.kt`); camera over SPP waits on the owner-id decision, with a consented MediaProjection one-frame test as a
+no-owner-id alternative to investigate first.
+
+**D-031 — Port only from clearly licensed sources.** *`beneduzi/xk-one-pro-sdk` is MIT; `p3-companion` has no LICENSE
+file.* Facts from any public source may inform our own code, but code is ported only from the Apache-2.0 CyanBridge
+work and the MIT SDK, each with its notice. `p3-companion` contributes facts only until its licence is confirmed,
+whatever a third-party report claims about it.

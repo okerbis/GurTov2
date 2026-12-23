@@ -32,6 +32,8 @@ class LensMooSession(
     private val onDisconnected: (String) -> Unit = {},
     private val replyTimeoutMs: Long = 12_000,
     private val eventTimeoutMs: Long = 15_000,
+    /** Lab observer: every node the glasses push (URN, format, payload length). Values are never passed on. */
+    private val onNode: ((urn: String, format: Int, length: Int) -> Unit)? = null,
 ) : Closeable {
     data class Info(val model: String, val version: String, val battery: Int?)
 
@@ -131,6 +133,21 @@ class LensMooSession(
 
     fun probe(stage: (String) -> Unit) = synchronized(operations) {
         try { identifyDevice(stage) } finally { close() }
+    }
+
+    /**
+     * Lab only: the identification prefix, then nothing is sent except the envelope acknowledgements this session
+     * already sends for every frame the glasses push. Waits up to [durationMs] (or until [active] is false) so the
+     * user can tap or press; unsolicited nodes reach [onNode]. Owner authorization is never attempted, so the glasses
+     * may push nothing at all, which is inconclusive.
+     */
+    fun listen(stage: (String) -> Unit, durationMs: Long, active: () -> Boolean) = synchronized(operations) {
+        try {
+            identifyDevice(stage)
+            stage("listen")
+            val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(durationMs)
+            while (System.nanoTime() < end && active()) { alive(); Thread.sleep(100) }
+        } finally { close() }
     }
 
     @Volatile private var authorized = false
@@ -309,6 +326,7 @@ class LensMooSession(
                 seen.addLast(f.copyOf()); if (seen.size > 128) seen.removeFirst()
                 val action = LensMooProtocol.frameAction(f)
                 for (n in LensMooProtocol.nodes(f)) {
+                    onNode?.let { observe -> runCatching { observe(n.urn, n.format, n.data.size) } }
                     if (n.urn in setOf("5710", "57B1", "5790")) { if (!events.offer(n)) { events.poll(); events.offer(n) } }
                     val r = Received(n, System.nanoTime(), action)
                     if (!replies.offer(r)) { replies.poll(); replies.offer(r) }

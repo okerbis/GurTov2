@@ -18,6 +18,13 @@ class Prefs(context: Context) {
     var pcVoice: Boolean get() = bool("pc_voice", true); set(v) = put("pc_voice", v)
     /** When George is unavailable, read replies with the phone's voice; off shows text only. */
     var phoneVoiceFallback: Boolean get() = bool("phone_voice_fallback", true); set(v) = put("phone_voice_fallback", v)
+    /**
+     * A glasses tap (a Bluetooth media key) starts a voice command. Off by default: until the user turns it on,
+     * media keys stay with music apps exactly as before.
+     */
+    var glassesTalk: Boolean get() = bool("glasses_talk", false); set(v) = put("glasses_talk", v)
+    /** The learned talk gesture (Gesture.encode()); null until the user teaches one. */
+    var talkGesture: String? get() = p.getString("talk_gesture", null); set(v) = p.edit().putString("talk_gesture", v).apply()
     /** Ask the PC to answer in British English whatever language was spoken. */
     var alwaysEnglish: Boolean get() = bool("always_english", true); set(v) = put("always_english", v)
     /** Capture notifications from the selected apps (requires notification access). */

@@ -119,6 +119,7 @@ class GlassesTest {
         private fun reply(urn: String, pkg: Int, data: ByteArray) = write(LensMooProtocol.node(next(), pkg, urn, data, 2, 0, 1))
         private fun event(urn: String, value: Int) = write(LensMooProtocol.node(next(), 0, urn, byteArrayOf(value.toByte()), 1, 0, 1))
         fun pressAiButton() = write(LensMooProtocol.node(next(), 0, "C001", byteArrayOf(), 1, 0, 1))
+        fun push(urn: String, data: ByteArray) = write(LensMooProtocol.node(next(), 0, urn, data, 1, 0, 1))
 
         private fun media(type: Int, payload: ByteArray) {
             val data = ByteBuffer.allocate(5 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
@@ -187,6 +188,37 @@ class GlassesTest {
         assertEquals(listOf("0001", "0002", "7100"), steps)
         assertEquals(steps, sim.seen)
         assertFalse(s.isOpen)
+    }
+
+    @Test fun listenSendsOnlyThePrefixAndReportsPushedNodeNamesAndLengths() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe)
+        val nodes = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val s = LensMooSession(pipe, replyTimeoutMs = 800, onNode = { urn, _, length -> nodes.add("$urn/$length") })
+        s.startReader()
+        val listening = CountDownLatch(1)
+        val active = java.util.concurrent.atomic.AtomicBoolean(true)
+        val steps = mutableListOf<String>()
+        val t = Thread { s.listen({ steps.add(it); if (it == "listen") listening.countDown() }, 5000) { active.get() } }
+        t.start()
+        assertTrue(listening.await(5, TimeUnit.SECONDS))
+        sim.pressAiButton()
+        sim.push("C101", byteArrayOf(1, 2))
+        val until = System.currentTimeMillis() + 3000
+        while (System.currentTimeMillis() < until && !nodes.contains("C101/2")) Thread.sleep(20)
+        active.set(false)
+        t.join(3000)
+        assertEquals(listOf("0001", "0002", "7100", "listen"), steps)
+        assertEquals(listOf("0001", "0002", "7100"), sim.seen.toList())   // no owner bind, no new commands
+        assertTrue(nodes.toString(), nodes.contains("C001/0") && nodes.contains("C101/2"))
+        assertFalse(s.isOpen)
+    }
+
+    @Test fun accountIdHintMatchesOnlyThirtyTwoHexCharacters() {
+        assertTrue(LensMooProtocol.looksLikeAccountId("0123456789abcdef0123456789ABCDEF"))
+        assertTrue(LensMooProtocol.looksLikeAccountId(" 0123456789abcdef0123456789abcdef "))
+        for (bad in listOf("", "owner-123", "0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdef0",
+            "0123456789abcdef-0123456789abcde", "g123456789abcdef0123456789abcdef")) assertFalse(bad, LensMooProtocol.looksLikeAccountId(bad))
     }
 
     @Test fun probeTimeoutShowsStageAndCloses() {
