@@ -1,5 +1,15 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-24 · JARVIS Vision 0.4.0
+
+User-reported on E13C-3 firmware 1.0.0 in Lens Lab: accepted owner authentication, battery percentage
+and direct fullscreen preview. No capability promotion. Trial package `com.jarvis.glasses.vision`
+is independent of Full and has no notification listener. Settings adds a native session-only LensMoo
+connection. Explicit local colour requests reuse the authenticated preview and require idle confirmation
+before the answer. The phone samples YUV in the centre. No image upload for this path. A phone-local
+shopping checklist supports Hebrew updates and remaining-item queries. Physical verification pending.
+[Desktop tasks and cart recognition](docs/DAILY_ASSISTANT.md) remain proposals. No new paid services.
+
 ## 2026-12-24 · Lens Lab 0.6.0
 
 Field observation on 05: user reports seeing the image after the one-frame test.

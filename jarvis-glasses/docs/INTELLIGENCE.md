@@ -78,8 +78,7 @@ Enable it:
    `python -m jarvis ask "Good evening"` sends one test question.
 
 Notes: this is you using your own Claude Code sign-in on your own PC; JARVIS never shares it or uses anyone
-else's. Usage through `claude -p` counts against your plan (since 15 June 2026 it draws from the plan's monthly
-Agent SDK allowance). Check Anthropic's current consumer terms; if they change, set `enabled = false`. Ollama on the PC remains the first choice and keeps
+else's. Usage through `claude -p` is subject to the plan's current usage limits. Check Anthropic's current consumer terms; if they change, set `enabled = false`. Ollama on the PC remains the first choice and keeps
 everything local.
 
 ## Local alternative (no account at all)

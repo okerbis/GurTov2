@@ -10,6 +10,10 @@ class Prefs(context: Context) {
     private fun bool(key: String, def: Boolean) = p.getBoolean(key, def)
     private fun put(key: String, v: Boolean) = p.edit().putBoolean(key, v).apply()
 
+    internal var shopping: com.jarvis.glasses.assist.ShoppingList
+        get() = com.jarvis.glasses.assist.ShoppingList.decode(p.getString("shopping_v1", "[]") ?: "[]")
+        set(value) = p.edit().putString("shopping_v1", value.encode()).apply()
+
     /** Read replies aloud (off keeps text only). */
     var speakReplies: Boolean get() = bool("speak_replies", true); set(v) = put("speak_replies", v)
     /** Allow camera captures (phone or glasses). Off refuses every capture request. */

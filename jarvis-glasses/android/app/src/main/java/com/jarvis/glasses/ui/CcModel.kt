@@ -213,6 +213,7 @@ object CcModel {
         val ev = if (CalendarSource.granted(c)) nextEvent(c) else null
         val open = JarvisCore.reminders.open()
         val rows = listOf(
+            row("shopping", "Shopping list", "${JarvisCore.prefs.shopping.pending.size} remaining · on this phone", link = true),
             row("desktop", "Desktop", pc, link = true, attention = pcWarn),
             row("displays", "Displays", when {
                 mons != null -> (0 until mons.length()).joinToString(", ") { k -> mons.optJSONObject(k)?.let { m ->
@@ -243,6 +244,8 @@ object CcModel {
         val p = JarvisCore.prefs
         val rows = listOfNotNull(
             sw("wake", "Listen for my name", "Microphone stays on; a notification shows it", JarvisCore.speech.handsFree),
+            row("lensConnect", "LensMoo glasses", JarvisCore.glassesDetail.ifBlank { "Connect paired glasses" } +
+                (JarvisCore.glassesBattery?.let { " · $it%" } ?: ""), link = true),
             sw("vision", "Let JARVIS see", "Only when you ask it to look", p.visionAllowed),
             sw("voice", "Speak replies aloud", "Off keeps text only", p.speakReplies),
             sw("george", "George voice from the PC", JarvisCore.voiceDetail, p.pcVoice),

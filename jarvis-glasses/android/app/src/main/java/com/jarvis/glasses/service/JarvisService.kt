@@ -30,6 +30,7 @@ class JarvisService : Service() {
         if (intent?.action == ACTION_STOP) {
             JarvisCore.setHandsFree(false)
             JarvisCore.releaseGestures()
+            JarvisCore.disconnectGlasses()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY

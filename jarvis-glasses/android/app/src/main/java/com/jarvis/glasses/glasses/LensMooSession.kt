@@ -154,16 +154,30 @@ class LensMooSession(
     private class Stream(val deliver: (ByteArray) -> Unit, val video: LensMooVideo = LensMooVideo())
     @Volatile private var stream: Stream? = null
 
-    fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean) = synchronized(operations) {
+    fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean) =
+        runPreview(false, deliver, active)
+
+    internal fun samplePreview(deliver: (ByteArray) -> Unit, active: () -> Boolean) =
+        runPreview(true, deliver, active)
+
+    private fun runPreview(reuse: Boolean, deliver: (ByteArray) -> Unit, active: () -> Boolean) = synchronized(operations) {
         check(authorized && isOpen && stream == null)
         if (!active()) return@synchronized
         stream = Stream(deliver)
+        var completed = false
         try {
             ok(request("5720", byteArrayOf(1), 3))
             while (active()) { alive(); Thread.sleep(2) }
+            completed = true
         } finally {
             stream = null
-            try { confirmCameraIdle() } finally { close() }
+            var idle = false
+            try {
+                confirmCameraIdle()
+                idle = true
+            } finally {
+                if (!reuse || !completed || !idle) close()
+            }
         }
     }
 

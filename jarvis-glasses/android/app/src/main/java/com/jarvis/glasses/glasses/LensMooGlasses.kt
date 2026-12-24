@@ -48,6 +48,18 @@ class LensMooGlasses(
 
     override fun disconnect() { session?.close(); session = null }
 
+    internal fun samplePreview(deliver: (ByteArray) -> Unit, active: () -> Boolean) {
+        val s = session ?: throw GlassesException("המשקפיים לא מחוברים")
+        try {
+            s.samplePreview(deliver, active)
+        } finally {
+            if (session === s && !s.isOpen) {
+                session = null
+                onEvent(GlassesEvent.Disconnected("preview closed"))
+            }
+        }
+    }
+
     override fun capturePhoto(): ByteArray {
         var s = session ?: throw GlassesException("המשקפיים לא מחוברים")
         if (freshSessionPerCapture) {

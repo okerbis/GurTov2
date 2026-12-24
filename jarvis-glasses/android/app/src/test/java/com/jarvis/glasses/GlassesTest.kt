@@ -106,7 +106,7 @@ class GlassesTest {
     /** Device side of the documented LensMoo flows (not a firmware model). */
     private class SimDevice(private val pipe: Pipe, val owner: String = "owner-123", val battery: Int = 76,
                             val photo: ByteArray = jpeg(5000), val ignoreUrn: String? = null,
-                            val unexpectedOwner: Boolean = false) {
+                            val unexpectedOwner: Boolean = false, val stopState: Int = 0) {
         val seen = mutableListOf<String>()
         private var order = 0
         private val photos = mutableListOf("IMG_0001.jpg")
@@ -157,7 +157,7 @@ class GlassesTest {
                     reply("5720", n.pkg, byteArrayOf(0))
                     if (n.data.contentEquals(byteArrayOf(1))) {
                         write(LensMooProtocol.envelope(0x1e, next(), 1, byteArrayOf(0,5,0,0,0,0,0,1,103,42)))
-                    } else event("5710", 0)
+                    } else event("5710", stopState)
                 }
                 "57B0" -> { reply("57B0", n.pkg, byteArrayOf(0)); photos += "IMG_%04d.jpg".format(photos.size + 1); event("57B1", 1) }
                 "7200" -> { reply("7200", n.pkg, byteArrayOf(0)); media(1, photos.joinToString("|").toByteArray()) }
@@ -288,6 +288,57 @@ class GlassesTest {
         assertArrayEquals(byteArrayOf(0,0,1,103,42), frames.poll())
         assertEquals(listOf("5720","5720"), sim.seen.takeLast(2))
         assertFalse(s.isOpen)
+    }
+
+    @Test fun consecutiveSamplesReuseAuthenticatedIdleSession() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe)
+        LensMooSession(pipe, replyTimeoutMs = 1000, eventTimeoutMs = 1000).use { s ->
+            s.startReader()
+            s.handshake("owner-123")
+            s.samplePreview({ fail() }, { false })
+            assertFalse(sim.seen.contains("5720"))
+            repeat(2) {
+                val frames = java.util.concurrent.ArrayBlockingQueue<ByteArray>(1)
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                s.samplePreview({ frames.offer(it) }) { frames.isEmpty() && System.nanoTime() < deadline }
+                assertTrue(frames.poll() != null)
+                assertTrue(s.isOpen)
+                assertEquals(76, s.battery())
+            }
+            assertEquals(4, sim.seen.count { it == "5720" })
+            assertEquals(1, sim.seen.count { it == "102E" })
+        }
+    }
+
+    @Test fun sampleClosesIfIdleNotConfirmed() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe, stopState = 2)
+        val s = LensMooSession(pipe, replyTimeoutMs = 1000, eventTimeoutMs = 1000)
+        s.startReader()
+        s.handshake("owner-123")
+        var start = true
+        try {
+            s.samplePreview({}) { start.also { start = false } }
+            fail()
+        } catch (_: GlassesException) {}
+        assertFalse(s.isOpen)
+        assertEquals(3, sim.seen.count { it == "5720" })
+    }
+
+    @Test fun sampleClosesIfDecoderFails() {
+        val pipe = Pipe()
+        val sim = SimDevice(pipe)
+        val s = LensMooSession(pipe, replyTimeoutMs = 1000, eventTimeoutMs = 1000)
+        s.startReader()
+        s.handshake("owner-123")
+        var start = true
+        try {
+            s.samplePreview({}) { if (!start) error("decoder"); start = false; true }
+            fail()
+        } catch (_: IllegalStateException) {}
+        assertFalse(s.isOpen)
+        assertEquals(2, sim.seen.count { it == "5720" })
     }
 
     @Test fun videoPacketAndFragments() {

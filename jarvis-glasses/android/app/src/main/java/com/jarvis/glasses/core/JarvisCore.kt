@@ -1,5 +1,8 @@
 package com.jarvis.glasses.core
 
+import com.jarvis.glasses.glasses.LensMooGlasses
+import com.jarvis.glasses.vision.ColourProbe
+import com.jarvis.glasses.vision.GlassesColour
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -137,6 +140,7 @@ object JarvisCore {
 
     var glasses: GlassesAdapter? = null
         private set
+    @Volatile private var colourJob: Any? = null
     private var glassesFactory: (() -> GlassesAdapter)? = null
     private val glassesBackoff = Backoff(baseMs = 2_000, maxMs = 60_000)
     var glassesBattery: Int? = null
@@ -292,12 +296,12 @@ object JarvisCore {
         conversation.add("user", t)
         if (localSkill(t)) return
         val c = connection
+        if ((glasses is LensMooGlasses || glassesFactory != null && glasses == null || c == null || !pcConnected)
+            && ColourProbe.asked(t)) {
+            requestCapture("color.identify")
+            return
+        }
         if (c == null || !pcConnected) {
-            // Offline: the only useful local skill is colour identification on the phone.
-            if (Regex("צבע|color|colour").containsMatchIn(t)) {
-                assistant.working("vision", t)
-                capture(Incoming.CaptureRequest("color.identify", null, null, null, "", null)); return
-            }
             if (c == null) {
                 assistant.userRequest(t, null, false)
                 speakLine("The phone isn't paired with your PC yet, sir.", "הטלפון לא מצומד למחשב."); return
@@ -426,6 +430,16 @@ object JarvisCore {
     /** Requests answered on the phone, without the PC or any AI. Returns true when handled. */
     private fun localSkill(t: String): Boolean {
         val speak = prefs.speakReplies
+        val list = prefs.shopping
+        list.command(t)?.let { (next, text) ->
+            if (next != list) prefs.shopping = next
+            conversation.add("jarvis", text)
+            val aloud = speak && voice.canSpeak(text)
+            assistant.local(t, text, aloud, actions = listOf(CcAction("shopping", "Shopping list")))
+            if (aloud) say(text, personal = true)
+            dataChanged()
+            return true
+        }
         ReminderParser.parse(t, System.currentTimeMillis())?.let { r ->
             val id = reminders.add(r.title, r.dueAt, if (r.task) "task" else "reminder")
             val text = if (r.dueAt == null) "Added to your tasks: ${r.title}." else {
@@ -541,8 +555,56 @@ object JarvisCore {
             assistant.failed("Vision is switched off in Settings.")
             speakLine("Vision is switched off, sir.", "הראייה כבויה בהגדרות."); return
         }
+        if (colourJob != null) return
+        val lens = glasses as? LensMooGlasses
+        if (purpose == "color.identify" && (lens != null || glassesFactory != null && glasses == null)) {
+            if (lens?.connected != true) {
+                assistant.failed("Wait for the glasses to connect.")
+                return
+            }
+            readLensColour(lens)
+            return
+        }
         assistant.working("vision", "Looking")
         capture(Incoming.CaptureRequest(purpose, null, label, null, "", null))
+    }
+
+    fun cancelColour() {
+        if (colourJob == null) return
+        colourJob = null
+        assistant.stop()
+    }
+
+    private fun readLensColour(lens: LensMooGlasses) {
+        val ticket = Any()
+        colourJob = ticket
+        assistant.working("vision", "Checking the centre")
+        speech.hold()
+        io.execute {
+            val name = try {
+                GlassesColour.identify(lens) { colourJob === ticket && prefs.visionAllowed && lens.connected }
+            } catch (_: Exception) { null }
+            main.post {
+                speech.release()
+                if (colourJob !== ticket) return@post
+                colourJob = null
+                if (!prefs.visionAllowed || glasses !== lens) {
+                    assistant.stop()
+                    return@post
+                }
+                if (name == null) {
+                    assistant.failed("No usable preview. Check the glasses and try again.")
+                    speakLine("I couldn't read the colour, sir.", "לא הצלחתי לזהות את הצבע.")
+                    return@post
+                }
+                val text = if (prefs.alwaysEnglish) "The centre looks ${name.en}, sir." else "הצבע במרכז הוא ${name.he}."
+                note(text)
+                conversation.add("jarvis", text)
+                val speak = prefs.speakReplies && voice.canSpeak(text)
+                assistant.local("Colour", text, speak, "vision")
+                if (speak) say(text)
+            }
+        }
     }
 
     private fun capture(req: Incoming.CaptureRequest) {
@@ -606,11 +668,17 @@ object JarvisCore {
         glassesDetail = "מתחבר למשקפיים…"; ui?.onStateChanged()
         io.execute {
             val g = factory()
-            g.onEvent = { ev -> main.post { onGlassesEvent(g, ev) } }
+            g.onEvent = { ev -> main.post { if (factory === glassesFactory && glasses === g) onGlassesEvent(g, ev) } }
             try {
                 g.connect()
-                glassesBattery = runCatching { g.battery() }.getOrNull()
+                val battery = (g as? LensMooGlasses)?.info?.battery ?: runCatching { g.battery() }.getOrNull()
+                check(g.connected)
                 main.post {
+                    if (factory !== glassesFactory || !g.connected) {
+                        io.execute { g.disconnect() }
+                        return@post
+                    }
+                    glassesBattery = battery
                     glasses = g; glassesBackoff.reset()
                     glassesDetail = "${g.displayName} מחוברים"
                     note("המשקפיים מחוברים (${g.family.name})"); speakLine("The glasses are connected, sir.", "המשקפיים מחוברים.")
@@ -618,19 +686,29 @@ object JarvisCore {
                 }
             } catch (e: Exception) {
                 val msg = (e as? GlassesException)?.messageHe ?: (e.message ?: e.javaClass.simpleName)
-                main.post { glassesDetail = msg; note("חיבור משקפיים נכשל: $msg"); ui?.onStateChanged(); scheduleGlassesRetry() }
+                runCatching { g.disconnect() }
+                main.post {
+                    if (factory !== glassesFactory) return@post
+                    glassesDetail = msg
+                    note("חיבור משקפיים נכשל: $msg")
+                    if (g is LensMooGlasses) glassesFactory = null else scheduleGlassesRetry()
+                    ui?.onStateChanged()
+                    dataChanged()
+                }
             }
         }
     }
 
     private fun scheduleGlassesRetry() {
-        if (glassesFactory == null || glassesBackoff.attempt >= 6) return
+        val factory = glassesFactory ?: return
+        if (glassesBackoff.attempt >= 6) return
         val delay = glassesBackoff.next()
         glassesDetail += " — ניסיון נוסף בעוד ${delay / 1000 + 1} שניות"
-        io.schedule({ main.post { if (glasses?.connected != true) attemptGlasses() } }, delay, TimeUnit.MILLISECONDS)
+        io.schedule({ main.post { if (factory === glassesFactory && glasses?.connected != true) attemptGlasses() } }, delay, TimeUnit.MILLISECONDS)
     }
 
     fun disconnectGlasses() {
+        cancelColour()
         glassesFactory = null
         val g = glasses
         glasses = null
@@ -650,7 +728,7 @@ object JarvisCore {
             }
             GlassesEvent.PhotoButton -> connection?.send(Messages.glassesEvent("photo_button"))
             is GlassesEvent.Disconnected -> if (glasses === g) {
-                glasses = null; glassesDetail = "המשקפיים התנתקו: ${ev.reason}"
+                glassesBattery = null; glasses = null; glassesDetail = "המשקפיים התנתקו: ${ev.reason}"
                 note(glassesDetail); speakLine("The glasses have disconnected, sir. I'm trying to reconnect.", "המשקפיים התנתקו. מנסה להתחבר מחדש.")
                 sendGlassesStatus(); ui?.onStateChanged(); dataChanged(); scheduleGlassesRetry()
             }
@@ -763,6 +841,7 @@ object JarvisCore {
 
     /** Core tapped on the Command Center: listen, or stop whatever is in progress. */
     fun coreTapped(canListen: Boolean) {
+        if (colourJob != null) { cancelColour(); return }
         when (assistant.view.phase) {
             Phase.LISTENING -> { speech.cancel(); assistant.stop() }
             Phase.SPEAKING -> { voice.stop(); assistant.stop() }

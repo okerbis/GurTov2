@@ -1,5 +1,19 @@
 # Test report
 
+## 2026-12-24 · JARVIS Vision 0.4.0
+
+* Staging with `-PjarvisVision=true` assembled. 141 Android JVM tests passed, zero skips or failures.
+  Simulated two preview cycles on one authenticated session, cancellation before start, unsuccessful
+  stop and decoder failure. Synthetic colour cases cover chroma layout, crop, padded rows, dark
+  frames, colour range, request parsing and shopping-list state/round trips.
+* PC suite ran with 324 passed and 1 skipped. No live account actions.
+* Verified APK v2 signature, 4-byte alignment, application ID, label, icon, provider authorities,
+  absent notification listener, compiled classes and ZIP equality.
+  APK SHA-256 `eb4ebbeaddab531f0e70c1c3378d02e9902b775315495f2adca8cbfe40a0d590`.
+* No physical trial of the new build. Lab camera and battery success is user-reported only.
+  MediaCodec image output, repeated colour accuracy, background mic, lock screen, Bluetooth audio
+  routing, pairing to a second installation and spoken shopping commands need field verification.
+
 ## 2026-12-24 · Lens Lab 06
 
 * Staging assembly passed. 132 Android JVM tests passed with zero failures or skips. Five new tests

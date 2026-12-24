@@ -1,5 +1,10 @@
 package com.jarvis.glasses.ui
 
+import com.jarvis.glasses.glasses.LensMooGlasses
+import com.jarvis.glasses.glasses.LensMooProtocol
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.view.WindowManager
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
@@ -349,8 +354,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 if (g != null && g.connected) describe(id, "Glasses", "The glasses are connected" +
                     (core.glassesBattery?.let { ", with $it percent charge." } ?: "."),
                     listOf(CcAction("vision.color", "What colour?"), CcAction("glasses.disconnect", "Disconnect", true)))
-                else describe(id, "Glasses", "The glasses aren't connected. Once they're paired in Bluetooth, connect them from Advanced tools.",
-                    listOf(CcAction("advanced", "Connect")))
+                else describe(id, "Glasses", "The glasses aren't connected. Close LensMoo and choose your paired glasses.",
+                    listOf(CcAction("glasses.connect", "Connect")))
             }
             "calendar" -> when {
                 !CalendarSource.granted(this) -> describe(id, "Calendar", "I need calendar access to see your appointments. It stays on the phone.",
@@ -417,6 +422,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id == "pc.screenshot" -> core.command("desktop.screenshot", label = "Screenshot")
             id == "pc.status" -> core.command("system.status", label = "Status")
             id == "pc.reconnect" -> { core.reconnectNow(); core.assistant.stop() }
+            id == "shopping" -> shoppingList()
+            id == "glasses.connect" -> lensConnect()
             id == "glasses.disconnect" -> { core.disconnectGlasses(); core.assistant.stop() }
             id == "vision.color" -> core.requestCapture("color.identify")
             id == "vision.describe" -> core.requestCapture("vision.describe")
@@ -458,7 +465,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "wake" -> if (!on) JarvisCore.setHandsFree(false) else ensure(listOf(Manifest.permission.RECORD_AUDIO)) {
                 JarvisCore.setHandsFree(true); JarvisService.start(this)
             }
-            "vision" -> p.visionAllowed = on
+            "vision" -> { p.visionAllowed = on; if (!on) JarvisCore.cancelColour() }
             "voice" -> { p.speakReplies = on; if (!on) JarvisCore.voice.stop() }
             "george" -> { p.pcVoice = on; JarvisCore.voice.stop(); JarvisCore.applyVoicePrefs() }
             "voiceFallback" -> { p.phoneVoiceFallback = on; JarvisCore.applyVoicePrefs() }
@@ -480,6 +487,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     private fun onRow(page: String, id: String) {
         val p = JarvisCore.prefs
         when (id) {
+            "shopping" -> shoppingList()
+            "lensConnect" -> lensConnect()
             "desktop", "glasses", "advanced" -> startActivity(Intent(this, MainActivity::class.java))
             "displays" -> if (JarvisCore.pcConnected) { JarvisCore.refreshPcData(); toast("Asking the PC about its screens.") }
             "notifications" -> openTab("notifications")
@@ -527,6 +536,108 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 .setMessage("Delete every stored notification from this phone? This cannot be undone.")
                 .setPositiveButton("Delete") { _, _ -> NotificationCenter.deleteHistory() }
                 .setNegativeButton("Keep", null).show()
+        }
+    }
+
+    private fun shoppingList() {
+        val prefs = JarvisCore.prefs
+        val snapshot = prefs.shopping
+        val names = snapshot.items.keys.toTypedArray()
+        val checks = snapshot.items.values.toBooleanArray()
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("Shopping list")
+        if (names.isEmpty()) dialog.setMessage("Tap Edit or say “תוסיף חלב לרשימת הקניות”.")
+        else dialog.setMultiChoiceItems(names, checks) { _, index, checked ->
+            prefs.shopping = prefs.shopping.mark(names[index], checked)
+            JarvisCore.dataChanged()
+        }
+        dialog.setPositiveButton("Done", null).setNeutralButton("Edit") { _, _ -> editShopping() }.show()
+    }
+
+    private fun editShopping() {
+        val prefs = JarvisCore.prefs
+        val snapshot = prefs.shopping
+        val field = EditText(this).apply {
+            minLines = 4
+            maxLines = 9
+            setText(snapshot.items.keys.joinToString("\n"))
+            setSelection(text.length)
+        }
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("One item per line")
+            .setMessage("Saving replaces the list. Unchanged items keep their check marks.")
+            .setView(field).setPositiveButton("Save", null).setNegativeButton("Cancel", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (prefs.shopping != snapshot) {
+                toast("The list changed. Open Edit again.")
+                return@setOnClickListener
+            }
+            val next = snapshot.edit(field.text.toString())
+            if (next == null) {
+                field.error = "Up to 80 items, 64 characters each."
+                return@setOnClickListener
+            }
+            prefs.shopping = next
+            JarvisCore.dataChanged()
+            dialog.dismiss()
+            shoppingList()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun lensConnect() {
+        val core = JarvisCore
+        val connected = core.glasses as? LensMooGlasses
+        if (connected?.connected == true) {
+            AlertDialog.Builder(this, DIALOG).setTitle(connected.displayName)
+                .setMessage("Aim at the centre of a single object. Colour is checked on this phone.")
+                .setPositiveButton("What colour?") { _, _ ->
+                    openTab("command")
+                    if (core.glasses === connected && connected.connected) core.requestCapture("color.identify")
+                    else toast("Reconnect your glasses.")
+                }
+                .setNegativeButton("Disconnect") { _, _ -> core.disconnectGlasses() }
+                .setNeutralButton("Close", null).show()
+            return
+        }
+        val permissions = if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
+        ensure(permissions) {
+            val devices = runCatching {
+                getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty()
+                    .map { it to (it.name ?: "Bluetooth device") }.sortedBy { it.second }
+            }.getOrDefault(emptyList())
+            if (devices.isEmpty()) return@ensure toast("Turn on Bluetooth and pair the glasses first.")
+            AlertDialog.Builder(this, DIALOG).setTitle("Choose your LensMoo glasses")
+                .setItems(devices.map { it.second }.toTypedArray()) { _, index ->
+                    val (device, name) = devices[index]
+                    lensOwner(device, name)
+                }.show()
+        }
+    }
+
+    private fun lensOwner(device: BluetoothDevice, name: String) {
+        val field = EditText(this).apply {
+            hint = "Owner ID"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle(name)
+            .setMessage("Close LensMoo and Lens Lab. Use your verified Owner ID for this session only. Connecting synchronises the glasses clock.")
+            .setView(field).setPositiveButton("Connect", null).setNegativeButton("Cancel", null).create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.setOnDismissListener { field.text.clear() }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val id = field.text.toString().trim()
+            if (!LensMooProtocol.looksLikeAccountId(id)) {
+                field.error = "Use the verified 32-character Owner ID."
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            JarvisService.start(this)
+            JarvisCore.connectGlasses { LensMooGlasses.bluetooth(device, id) }
+            refresh()
         }
     }
 

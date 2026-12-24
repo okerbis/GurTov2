@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val visionTrial = providers.gradleProperty("jarvisVision").orNull == "true"
+
 android {
     namespace = "com.jarvis.glasses"
     compileSdk = 35
@@ -11,8 +13,8 @@ android {
         applicationId = "com.jarvis.glasses"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.3.1"
+        versionCode = 7
+        versionName = "0.4.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
@@ -44,9 +46,9 @@ android {
         // so testing never overwrites or unpairs it. Debug-signed like the debug build.
         create("staging") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
-            manifestPlaceholders["appLabel"] = "JARVIS Test"
+            applicationIdSuffix = if (visionTrial) ".vision" else ".test"
+            versionNameSuffix = if (visionTrial) "-vision" else "-test"
+            manifestPlaceholders["appLabel"] = if (visionTrial) "JARVIS Vision" else "JARVIS Test"
             matchingFallbacks += listOf("debug")
         }
         release {

@@ -1,5 +1,23 @@
 # Handoff
 
+## 2026-12-24 · JARVIS Vision 0.4.0
+
+The user reports that direct authenticated battery and full-screen preview in Lens Lab worked on
+E13C-3 firmware 1.0.0. The dark scene was a black target. No new ID research or vendor contact needed.
+Preserve Full for notifications. Keep the working Lab until the trial succeeds. Avoid simultaneous
+media-key claims and close competing camera clients. No firmware changes.
+
+* Install the separate Vision trial. Test Settings / LensMoo glasses / What colour? first, then a second
+  target without reconnecting. Check service stop, cancellation, battery, no unsolicited preview and no
+  phone camera fallback on decode failure. Do not request IDs, device logs or private images.
+* Enable Glasses tap talks to JARVIS and teach the gesture. Ask `איזה צבע זה?` and test the phone
+  unlocked first, then locked. Compare mic source and output. George needs separate PC pairing in
+  Advanced tools. Use a fresh code on the running PC pairing page. Do not clear the Full pairing.
+* Test Workspace / Shopping list. Restart and confirm the checks remain. See
+  [daily scenarios](docs/DAILY_ASSISTANT.md) for voice examples and future work.
+* Build from android with `gradle -PjarvisVision=true :app:testStagingUnitTest :app:assembleStaging`.
+  The trial uses the local debug signature. Keep private keys outside this repository.
+
 ## 2026-12-24 · Lens Lab 06
 
 Field update: the user saw a picture in Lab 05. This is evidence for a shared preview still.
