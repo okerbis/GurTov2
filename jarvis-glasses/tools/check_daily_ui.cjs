@@ -1,0 +1,66 @@
+/** Local UI contract smoke test. Executes the real JS without Android or the graphics renderer. */
+'use strict';
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const root = __dirname + '/../android/app/src/main/';
+const html = fs.readFileSync(root + 'assets/cc/index.html','utf8');
+const code = fs.readFileSync(root + 'assets/cc/cc.js','utf8');
+const model = fs.readFileSync(root + 'java/com/jarvis/glasses/ui/CcModel.kt','utf8');
+const rows = [...model.matchAll(/tool\("([^"]+)", "([^"]+)"/g)].map(([,id,name]) => ({id,name,link:true}));
+assert.equal(rows.length,20);
+function element() {
+  const flags = new Set();
+  return {
+    style:{}, dataset:{}, attrs:{}, events:{}, children:[], hidden:false, scrollTop:0, offsetParent:{},
+    classList:{contains:n=>flags.has(n),toggle(n,b){ if(b) flags.add(n); else flags.delete(n); }},
+    setAttribute(k,v){this.attrs[k]=v;}, addEventListener(k,f){this.events[k]=f;},
+    click(){this.events.click();}, appendChild(el){this.children.push(el);}, append(...c){this.children.push(...c);},
+    replaceChildren(){this.children=[];}, focus(){}, blur(){}, querySelector(){return null;}
+  };
+}
+const elements = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>[id,element()]));
+const nav = [...html.matchAll(/data-tab="([^"]+)"/g)].map(([,tab])=>Object.assign(element(),{dataset:{tab}}));
+const document = {body:element(),getElementById:id=>elements[id],createElement:element,
+  addEventListener(){},querySelectorAll:q=>q==='#nav button'?nav:[]};
+const messages = [];
+const window = {innerWidth:412,innerHeight:1006,addEventListener(){},JarvisBridge:{postMessage:m=>messages.push(JSON.parse(m))}};
+let now=0, tick;
+vm.runInNewContext(code.replace('eng = new Engine();','eng = null;'),{document,window,
+  setInterval(){},clearInterval(){},setTimeout(f){tick=f;},clearTimeout(){},cancelAnimationFrame(){},performance:{now:()=>now}});
+const cc=window.JarvisCC, el=elements;
+assert.equal(messages.pop().type,'ready');
+assert.equal(nav.length,5);
+for (const [w,h,fold] of [[412,1006],[360,640],[320,360],[800,400],[412,1006,'half']]) {
+  window.innerWidth=w; window.innerHeight=h;
+  cc.layout({fold:fold||'flat',hingeTop:470,hingeBottom:495,insetTop:24,insetBottom:22});
+  cc.apply({tab:'command',phase:'idle',timerMs:90000,page:null,actions:[],labels:{glasses:{name:'Glasses',meta:'Connected'}}});
+  assert.equal(el.timerBtn.textContent,'01:30');
+  now+=1000; tick(); assert.equal(el.timerBtn.textContent,'01:29');
+  assert.ok(!el.nav.hidden && !el.panel.hidden && !el.quick.hidden);
+  const space=h-parseFloat(el.panel.style.top)-parseFloat(el.panel.style.bottom);
+  assert.ok(space>=136,'insufficient space '+space);
+  el.videoBtn.click(); assert.equal(messages.pop().id,'daily.video');
+  el.timerBtn.click(); assert.equal(messages.pop().id,'timer.open');
+  el.claudeBtn.click(); assert.equal(messages.pop().id,'claude.menu');
+  el.dailyBtn.click(); assert.equal(messages.pop().tab,'daily');
+  cc.apply({tab:'daily',page:{id:'daily',title:'כלים',rows,back:true}});
+  assert.ok(el.panel.hidden && !el.page.hidden && !el.categories.hidden);
+  assert.equal(el.rows.children.length,20);
+  assert.ok(parseFloat(el.rows.style.top) >= parseFloat(el.categories.style.top)+44);
+  const shown = new Set();
+  for (let i=1;i<=5;i++) {
+    el.categories.children[i].click();
+    assert.equal(el.rows.children.length,[0,8,5,3,3,3][i]);
+    for (const row of el.rows.children) { row.children[0].click(); shown.add(messages.pop().id); }
+  }
+  assert.equal(shown.size,20);
+  el.back.click(); assert.equal(messages.pop().type,'back');
+  cc.apply({tab:'command',page:null,timerMs:0});
+  el.typeBtn.click(); assert.ok(!el.askForm.hidden && el.quick.hidden);
+  el.ask.value='טיימר לחמש דקות';
+  el.askForm.events.submit({preventDefault(){}});
+  assert.equal(messages.pop().text,el.ask.value || 'טיימר לחמש דקות');
+  cc.apply({phase:'notice',actions:[{id:'confirm.yes',label:'אישור'},{id:'confirm.no',label:'ביטול'}]});
+  assert.ok(!el.actions.hidden && el.quick.hidden && el.typeBtn.hidden);
+  el.actions.children[1].click(); assert.equal(messages.pop().id,'confirm.no');
+}
+console.log('PASS: 5 geometries, 20 tools, filters, countdown, input, confirmation and cancellation');

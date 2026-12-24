@@ -56,16 +56,18 @@ class Assistant(private val scheduler: Scheduler, private val onChange: (Assista
         // A pending approval keeps its question and buttons on screen while the user answers by voice.
         val keep = view.phase == Phase.NOTICE && view.actions.isNotEmpty()
         set(AssistantView(Phase.LISTENING, "Listening", "Touch again to stop", askLive = true,
-            reply = if (keep) view.reply else "", target = if (keep) view.target else null, actions = if (keep) view.actions else emptyList()))
+            ask = if (keep) view.ask else "", reply = if (keep) view.reply else "", target = if (keep) view.target else null, actions = if (keep) view.actions else emptyList()))
     }
 
     fun partialTranscript(text: String) {
-        if (view.phase == Phase.LISTENING) set(view.copy(ask = text))
+        if (view.phase == Phase.LISTENING && view.actions.none { it.id == "confirm.yes" }) set(view.copy(ask = text))
     }
 
     /** The recogniser stopped. [heard] is false when nothing usable was recognised. */
     fun listeningStopped(heard: Boolean) {
-        if (view.phase == Phase.LISTENING && !heard) idle("I didn't catch that", view.copy(ask = ""))
+        if (view.phase != Phase.LISTENING || heard) return
+        if (view.actions.any { it.id == "confirm.yes" }) confirmNeeded(view.reply, view.actions)
+        else idle("I didn't catch that", view.copy(ask = ""))
     }
 
     // ------------------------------------------------------------------------------------- requests

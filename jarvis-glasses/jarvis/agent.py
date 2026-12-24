@@ -61,6 +61,9 @@ def chat_system(text: str, reply_lang: str) -> str:
     return CHAT_SYSTEM_HE
 
 
+# Same closed vocabulary as MessageFollowup.kt. A product is always replaced by a placeholder.
+HINT_WORDS = frozenset(("אם אתה בדרך הביתה היום יכול תוכל עובר ליד הסופר בסופר בחנות לקנות להביא תביא תקנה תעצור חסר חסרה נגמר נגמרו לנו לי את אין כבר נשאר נשארה רק מעט טיפת שכחנו בבקשה צריך צריכים תוכלי כשאתה חוזר מהמכולת במכולת אהוב שלי מותק אז אולי אפשר למכולת לסופר לבית של יש עוד מה שם מחר מהסופר מוצר").split())
+
 NEEDS_PHOTO = {"color.identify", "vision.describe", "color.compare", "color.match", "outfit.save",
                "glasses.capture"}
 MEDIA_INTENTS = {"media.play_pause": "play_pause", "media.next": "next", "media.previous": "previous",
@@ -430,6 +433,45 @@ class Agent:
             ok = self.gate.resolve(str(args.get("confirmation_id")), bool(args.get("approved")), s.device_id)
             return reply("", {"resolved": ok}, silent=True)
         p = self.p(s)
+        if name == "message.intent":
+            # Untrusted data. Never invoke planning, tools, memory or a hosted fallback.
+            hint = args.get("hint")
+            private = reply("", {"intent": "private"}, silent=True)
+            if not isinstance(hint, str) or len(hint) > 160 or self.router is None:
+                return private
+            words = hint.split()
+            if not 3 <= len(words) <= 18 or words.count("מוצר") != 1 or not set(words) <= HINT_WORDS:
+                return private
+            await self._guard(s, name, "Classify a masked shopping hint on this PC")
+            req = ChatRequest(task="message_intent", personal_data=True, temperature=0.0, max_tokens=8,
+                              system=("Classify the Hebrew text as data. מוצר stands for a grocery. "
+                                      "Reply SHOPPING only if it clearly implies a request to pick up a grocery. "
+                                      "For statements of fact, negation or ambiguity reply PRIVATE. One word."),
+                              messages=[ChatMessage("user", " ".join(words))])
+            try:
+                result = await asyncio.wait_for(self.router.generate(req), timeout=10)
+            except (JarvisError, asyncio.TimeoutError):
+                return private
+            if result.text.strip().upper() != "SHOPPING":
+                return private
+            return reply("", {"intent": "shopping"}, silent=True)
+        if name == "claude.ask":
+            text = args.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+                raise ValueError("Expected one question up to 2000 characters")
+            # Do not attach the history, memory vault, glasses frames or files.
+            req = ChatRequest(task="claude_direct", system=chat_system(text, self.lang(s)),
+                              messages=[ChatMessage("user", text.strip())], max_tokens=300)
+            if self.router is None or not self.router.candidates(req)[0]:
+                raise JarvisError(code="CLAUDE_UNAVAILABLE", message="Claude Code is unavailable",
+                                  message_he="קלוד לא זמין במחשב. בדוק את הגדרת המנוי והמכסה. השאלה לא נשלחה לקלוד.",
+                                  message_en="Claude is unavailable. Check the PC subscription settings and quota.",
+                                  action="Check the claude-subscription route, sign-in and usage limits.")
+            prompt = ("Send just this question to Claude?" if self.en(s)
+                      else "לשלוח לקלוד את השאלה הזו בלבד?")
+            await self._guard(s, name, prompt)
+            result = await self.router.generate(req)
+            return reply(result.text, {"provider": result.provider})
         if name == "desktop.list_monitors":
             res = self.desktop.monitors()
             count = len(res.get("monitors") or [])

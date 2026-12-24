@@ -29,6 +29,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.provider.AlarmClock
+import com.jarvis.glasses.assist.PhoneRequest
+import com.jarvis.glasses.notify.MessageFollowup
+import com.jarvis.glasses.notify.DailyMessageService
+import com.jarvis.glasses.assist.LocalTimer
 import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.View
@@ -105,7 +110,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val action = afterPermission
         afterPermission = null
-        if (result.values.all { it }) action?.invoke() else toast("That needs the permission, sir.")
+        if (result.values.all { it }) action?.invoke() else toast("הפעולה דורשת הרשאה. אפשר להפעיל אותה בהגדרות.")
         refresh()
     }
 
@@ -140,8 +145,16 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         setupWebView()
         setupInsets()
         updatePower()
-        ensure(listOf(Manifest.permission.RECORD_AUDIO) +
-            if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()) {}
+        // ASSIST only opens the command surface. Ignore external extras and never auto-record.
+        if (intent.action == Intent.ACTION_ASSIST) tab = "command"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_ASSIST) {
+            js("JarvisCC.closeTyping()")
+            openTab("command")
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("tab", tab) }
@@ -163,7 +176,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         web.onResume(); web.resumeTimers()
         js("JarvisCC.pause(false)")
         if (JarvisCore.pcConnected) JarvisCore.refreshPcData()
-        if (JarvisCore.prefs.glassesTalk) { JarvisCore.applyGesturePrefs(reclaim = true); JarvisService.start(this) }
+        if (JarvisCore.prefs.glassesTalk && granted(Manifest.permission.RECORD_AUDIO)) { JarvisCore.applyGesturePrefs(reclaim = true); JarvisService.start(this) }
         JarvisCore.notificationsChanged(emptyList())
         refresh()
     }
@@ -193,7 +206,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            tab == "daily" -> openTab("workspace")
+            tab == "daily" -> openTab("command")
             tab == "notifyApps" -> openTab("settings")
             tab != "command" -> openTab("command")
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -283,6 +296,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         bg.execute {
             val snap = runCatching {
                 JSONObject().put("labels", CcModel.labels(this)).put("tab", t)
+                    .put("timerMs", LocalTimer.remaining(this))
                     .put("page", CcModel.page(this, t) ?: JSONObject.NULL).put("lowPower", lowPower)
             }.getOrNull()
             main.post {
@@ -323,7 +337,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "send" -> m.optString("text").trim().take(2_000).takeIf { it.isNotEmpty() }?.let { JarvisCore.sendText(it) }
             "typing" -> Unit
             "tab" -> m.optString("tab").takeIf { it in NAV_TABS }?.let { openTab(it) }
-            "back" -> openTab(when (tab) { "daily" -> "workspace"; "notifyApps" -> "settings"; else -> "command" })
+            "back" -> openTab(when (tab) { "notifyApps" -> "settings"; else -> "command" })
             "label" -> describeLabel(m.optString("id"))
             "action" -> onAction(m.optString("id"))
             "switch" -> onSwitch(m.optString("page"), m.optString("id"), m.optBoolean("on"))
@@ -341,6 +355,11 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     }
 
     private fun describeLabel(id: String) {
+        if (JarvisCore.pendingConfirm != null) return
+        if (!CcModel.hasNotificationHub) {
+            if (id == "notifications") { shoppingList(); return }
+            if (id == "displays") { journal(); return }
+        }
         if (JarvisCore.assistant.busy && JarvisCore.assistant.view.phase != Phase.SPEAKING) return
         if (JarvisCore.assistant.view.phase == Phase.SPEAKING) JarvisCore.voice.stop()
         bg.execute {
@@ -368,9 +387,9 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 val g = core.glasses
                 if (g != null && g.connected) describe(id, "Glasses", "The glasses are connected" +
                     (core.glassesBattery?.let { ", with $it percent charge." } ?: "."),
-                    listOf(CcAction("vision.color", "What colour?"), CcAction("glasses.disconnect", "Disconnect", true)))
+                    listOf(CcAction("vision.color", "איזה צבע זה?"), CcAction("glasses.disconnect", "ניתוק", true)))
                 else describe(id, "Glasses", "The glasses aren't connected. Close LensMoo and choose your paired glasses.",
-                    listOf(CcAction("glasses.connect", "Connect")))
+                    listOf(CcAction("glasses.connect", "חיבור")))
             }
             "calendar" -> when {
                 !CalendarSource.granted(this) -> describe(id, "Calendar", "I need calendar access to see your appointments. It stays on the phone.",
@@ -386,7 +405,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             }
             "vision" -> if (!core.prefs.visionAllowed) describe(id, "Vision", "Vision is switched off, sir.", listOf(CcAction("vision.on", "Turn on")))
                 else describe(id, "Vision", "I can look through the ${if (core.glasses?.connected == true) "glasses" else "phone camera"}. What shall I look at?",
-                    listOf(CcAction("vision.color", "What colour?"), CcAction("vision.describe", "Describe")))
+                    listOf(CcAction("vision.color", "איזה צבע זה?"), CcAction("vision.describe", "Describe")))
             "reminders" -> {
                 val next = open.filter { it.needsAlarm }.minByOrNull { it.due!! }
                 describe(id, "Reminders", when {
@@ -437,6 +456,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id == "pc.screenshot" -> core.command("desktop.screenshot", label = "Screenshot")
             id == "pc.status" -> core.command("system.status", label = "Status")
             id == "pc.reconnect" -> { core.reconnectNow(); core.assistant.stop() }
+            id.startsWith("follow.") -> core.followAction(id)
+            id.startsWith("timer.") || id.startsWith("claude.") -> phoneTool(id)
             id.startsWith("daily.") -> dailyTool(id)
             id == "shopping" -> shoppingList()
             id == "glasses.connect" -> lensConnect()
@@ -478,7 +499,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             refresh(); return
         }
         when (id) {
-            "wake" -> if (!on) JarvisCore.setHandsFree(false) else ensure(listOf(Manifest.permission.RECORD_AUDIO)) {
+            "wake" -> if (!on) JarvisCore.setHandsFree(false) else ensure(backgroundPermissions()) {
                 JarvisCore.setHandsFree(true); JarvisService.start(this)
             }
             "vision" -> { p.visionAllowed = on; if (!on) JarvisCore.cancelColour() }
@@ -486,7 +507,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "george" -> { p.pcVoice = on; JarvisCore.voice.stop(); JarvisCore.applyVoicePrefs() }
             "voiceFallback" -> { p.phoneVoiceFallback = on; JarvisCore.applyVoicePrefs() }
             "glassesTalk" -> if (!on) { p.glassesTalk = false; JarvisCore.applyGesturePrefs() }
-                else ensure(listOf(Manifest.permission.RECORD_AUDIO)) { learnGesture() }
+                else ensure(backgroundPermissions()) { learnGesture() }
             "notes" -> { p.watchNotifications = on; NotificationCenter.preferencesChanged(); if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
             "english" -> p.alwaysEnglish = on
             "alerts" -> p.proactiveAlerts = on
@@ -501,6 +522,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     }
 
     private fun onRow(page: String, id: String) {
+        if (id.startsWith("timer.") || id.startsWith("claude.")) { phoneTool(id); return }
         if (id == "daily") { openTab("daily"); return }
         if (id.startsWith("daily.")) { dailyTool(id); return }
         val p = JarvisCore.prefs
@@ -546,7 +568,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 openTab("command")
                 JarvisCore.command("memory.forget", JSONObject().put("id", mid), "memory", "Forget")
             }
-            "settings" -> if (id == "learnGesture") learnGesture()
+            "settings" -> if (id == "learnGesture") ensure(backgroundPermissions()) { learnGesture() }
             else if (id == "voiceTest") {
                 openTab("command")
                 JarvisCore.voiceTest()
@@ -557,10 +579,143 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         }
     }
 
+    private fun phoneTool(id: String) {
+        val core = JarvisCore
+        if (core.pendingConfirm != null) { openTab("command"); return }
+        fun act(r: PhoneRequest) { openTab("command"); core.handlePhone(r) }
+        fun launch(i: Intent) = runCatching { startActivity(i) }.isSuccess
+        when (id) {
+            "timer.open" -> {
+                if (LocalTimer.remaining(this) > 0) { act(PhoneRequest.Remaining); return }
+                val choices = listOf(30, 60, 180, 300, 600, 900, 1800)
+                val names = choices.map { PhoneRequest.duration(it) } + listOf("זמן אחר…", "דרך אפליקציית השעון…")
+                AlertDialog.Builder(this, DIALOG).setTitle("לכמה זמן?")
+                    .setItems(names.toTypedArray()) { _, i ->
+                        if (i < choices.size) act(PhoneRequest.Start(choices[i]))
+                        else if (i == choices.size) editDaily("טיימר", "למשל 45 שניות, 8 דקות או חצי שעה", "") { t ->
+                            val r = PhoneRequest.parse("טיימר $t") as? PhoneRequest.Start
+                            if (r != null) act(r)
+                            r != null
+                        } else phoneTool("timer.clock")
+                    }.setNegativeButton("ביטול", null).show()
+            }
+            "timer.cancel" -> act(PhoneRequest.Stop)
+            "timer.exact" -> if (Build.VERSION.SDK_INT >= 31)
+                openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+            "timer.notifications" -> {
+                if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)
+                    && !getPreferences(MODE_PRIVATE).getBoolean("timerNotificationPrompt",false)) {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("timerNotificationPrompt",true).apply()
+                    ensure(listOf(Manifest.permission.POST_NOTIFICATIONS)) {
+                        toast("ההתראות אושרו. בחר שוב את משך הטיימר להפעלה.")
+                        phoneTool("timer.open")
+                    }
+                    return
+                }
+                val nm = getSystemService(android.app.NotificationManager::class.java)
+                val channel = nm.areNotificationsEnabled() && nm.getNotificationChannel(LocalTimer.CHANNEL)?.importance == 0
+                val page = if (channel) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                if (!launch(Intent(page).putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID,LocalTimer.CHANNEL))) openAppInfo()
+            }
+            "timer.clock" -> if (!launch(Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, core.timerSuggestion).putExtra(AlarmClock.EXTRA_SKIP_UI,false)))
+                toast("לא נמצאה אפליקציית שעון שתומכת בטיימר.")
+            "claude.menu" -> {
+                val pc = if (core.pcConnected) "שאלה דרך המחשב · נדרש אישור" else "שאלה דרך המחשב · מנותק"
+                AlertDialog.Builder(this, DIALOG).setTitle("Claude")
+                    .setItems(arrayOf("פתיחת האפליקציה בטלפון",pc,"בחירת עוזר ברירת המחדל בטלפון")) { _, i ->
+                        when (i) {
+                            0 -> phoneTool("claude.open")
+                            1 -> if (!core.pcConnected) toast("יש לצמד ולחבר את המחשב לפני שליחת שאלה.")
+                            else editDaily("שאלה לקלוד","השאלה תעבור למחשב המצומד. רק אחרי אישור נוסף היא תישלח לקלוד, בלי תמונות או היסטוריה.", "") { text ->
+                                val valid = text.isNotBlank() && text.length <= 2000
+                                if (valid) act(PhoneRequest.AskClaude(text.trim()))
+                                valid
+                            }
+                            2 -> openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                        }
+                    }.setNegativeButton("סגור",null).show()
+            }
+            "claude.open" -> {
+                val pkg = "com.anthropic.claude"
+                if (packageManager.getLaunchIntentForPackage(pkg)?.let(::launch) != true)
+                    AlertDialog.Builder(this, DIALOG).setTitle("אי אפשר לפתוח את Claude")
+                        .setMessage("אפשר לבדוק אם האפליקציה הרשמית מותקנת. לא הועבר אליה מידע.")
+                        .setPositiveButton("Google Play") { _, _ ->
+                            if (!launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))))
+                                toast("לא ניתן לפתוח את החנות.")
+                        }.setNegativeButton("סגור", null).show()
+            }
+        }
+    }
+
+    private fun followSettings() {
+        val core = JarvisCore
+        val p = DailyMessageService.options(this)
+        val blocked = p.getString("blocked","").orEmpty()
+        val options = mutableListOf("הדגמה · בקשה לחלב","הדגמה · תוכן פרטי","הדגמה · שם קבוצה בעברית",
+            "הדגמה · בקשה עקיפה", "מילים שלא מקריאים", "פירוש עקיף במחשב · " + if (p.getBoolean("localModel",false)) "פעיל" else "כבוי")
+        if (packageName.endsWith(".daily")) {
+            options += listOf("השם של אשתי בוואטסאפ","שם קבוצה להכרזה בלבד",
+                "גישה להתראות · "+if (DailyMessageService.connected) "מחובר" else "לא מחובר","כיבוי ומחיקת השמות")
+        }
+        fun demo(text: String, group: String? = null) {
+            openTab("command")
+            core.announceFollowup(MessageFollowup.describe(text, blocked),group,true)
+        }
+        fun field(key: String, title: String, help: String) {
+            editDaily(title,help,p.getString(key,"").orEmpty()) { text ->
+                if (text.length > (if (key == "blocked") 400 else 70)) false
+                else {
+                    core.clearFollowup()
+                    p.edit().putString(key,text.trim()).apply()
+                    toast("נשמר בטלפון.")
+                    true
+                }
+            }
+        }
+        AlertDialog.Builder(this,DIALOG).setTitle("על מה ההודעה?")
+            .setItems(options.toTypedArray()) { _, i ->
+                when (i) {
+                    0 -> demo("תוכל להביא חלב?")
+                    1 -> demo("חשוב ודחוף, תתקשר כשאתה יכול.")
+                    2 -> demo("", if (MessageFollowup.privateTerm("משפחה",blocked)) "" else "משפחה")
+                    3 -> demo("אם אתה עובר ליד הסופר, נגמר לנו החלב")
+                    4 -> field("blocked","מילים פרטיות","הפרד בפסיקים. התאמה חלקית מספיקה כדי לא להקריא את ההודעה. אפשר לנסות עם המילה חלב.")
+                    5 -> AlertDialog.Builder(this,DIALOG).setTitle("פירוש בקשות עקיפות")
+                        .setMessage("רק אחרי ״על מה זה?״ יעברו למחשב המצומד מילות הקשר מתוך רשימה מוגבלת. שם המוצר מוחלף ב״מוצר״. המחשב משתמש במודל מקומי בלבד. אם יש ספק, התוכן נשאר חסוי.")
+                        .setPositiveButton("הפעלה") { _, _ -> p.edit().putBoolean("localModel",true).apply() }
+                        .setNegativeButton("כיבוי") { _, _ -> p.edit().putBoolean("localModel",false).apply() }.show()
+                    6 -> field("contact","השם של אשתי","הקלד את השם בדיוק כפי שמופיע בהתראה אישית מוואטסאפ. השם הוא מסנן בלבד. צריך לאפשר בנפרד גישה להתראות.")
+                    7 -> field("group","שם קבוצה","הקלד שם מדויק של קבוצה אחת. רק השם יוקרא, תוכן הקבוצה נשאר חסוי.")
+                    8 -> AlertDialog.Builder(this,DIALOG).setTitle("גישה להתראות למכשיר הזה")
+                        .setMessage("אנדרואיד מעניק גישה רחבה להתראות. ג׳רוויס דיילי מסנן לוואטסאפ ולשמות שהגדרת. הוא שומר תיאור קצר בזיכרון עד 90 שניות. אין היסטוריית הודעות. אפשר לבטל בכל עת בהגדרות.")
+                        .setPositiveButton("הגדרות אנדרואיד") { _, _ -> openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+                        .setNegativeButton("ביטול",null).show()
+                    9 -> {
+                        core.clearFollowup()
+                        p.edit().remove("contact").remove("group").putBoolean("localModel",false).apply()
+                        toast("המעקב כבוי. אפשר לבטל גם את הרשאת המערכת.")
+                    }
+                }
+            }.setNegativeButton("סגור",null).show()
+    }
+
     private fun dailyTool(id: String) {
         val core = JarvisCore
         fun run(op: Op) { openTab("command"); core.dailyAction(Daily(op)) }
         when (id) {
+            "daily.video" -> when {
+                core.pendingConfirm != null -> openTab("command")
+                !core.prefs.visionAllowed -> toast("הפעל ראייה בהגדרות כדי לצלם.")
+                core.glasses !is LensMooGlasses || core.glasses?.connected != true -> {
+                    toast("חבר את המשקפיים ואז לחץ שוב על וידאו.")
+                    lensConnect()
+                }
+                else -> startActivity(Intent(this,GlassesVideoActivity::class.java))
+            }
+            "daily.follow" -> followSettings()
             "daily.colour" -> if (core.glasses is LensMooGlasses && core.glasses?.connected == true) {
                 openTab("command")
                 core.requestCapture("color.identify")
@@ -634,7 +789,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         }
         val dialog = AlertDialog.Builder(this, DIALOG).setTitle(title).setMessage(hint)
             .setView(field).setNegativeButton("ביטול", null)
-            .setPositiveButton(if (title.startsWith("שמירת תמונה")) "צלם ושמור" else if (title == "השוואת מחירים") "השווה" else "שמור", null).show()
+            .setPositiveButton(if (title.startsWith("שמירת תמונה")) "צלם ושמור" else if (title == "טיימר") "הפעל" else if (title == "שאלה לקלוד") "העבר למחשב" else if (title == "השוואת מחירים") "השווה" else "שמור", null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (save(field.text.toString())) dialog.dismiss() else field.error = "בדוק את הנוסח או את אורך הטקסט."
         }
@@ -718,13 +873,13 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         val snapshot = prefs.shopping
         val names = snapshot.items.keys.toTypedArray()
         val checks = snapshot.items.values.toBooleanArray()
-        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("Shopping list")
-        if (names.isEmpty()) dialog.setMessage("Tap Edit or say “תוסיף חלב לרשימת הקניות”.")
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("רשימת קניות")
+        if (names.isEmpty()) dialog.setMessage("לחץ על עריכה או אמור ״תוסיף חלב לרשימת הקניות״.")
         else dialog.setMultiChoiceItems(names, checks) { _, index, checked ->
             prefs.shopping = prefs.shopping.mark(names[index], checked)
             JarvisCore.dataChanged()
         }
-        dialog.setPositiveButton("Done", null).setNeutralButton("Edit") { _, _ -> editShopping() }.show()
+        dialog.setPositiveButton("סיום", null).setNeutralButton("עריכה") { _, _ -> editShopping() }.show()
     }
 
     private fun editShopping() {
@@ -736,17 +891,17 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             setText(snapshot.items.keys.joinToString("\n"))
             setSelection(text.length)
         }
-        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("One item per line")
-            .setMessage("Saving replaces the list. Unchanged items keep their check marks.")
-            .setView(field).setPositiveButton("Save", null).setNegativeButton("Cancel", null).show()
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("מוצר אחד בכל שורה")
+            .setMessage("השמירה תחליף את הרשימה. מוצרים שלא שונו ישמרו את הסימון שלהם.")
+            .setView(field).setPositiveButton("שמירה", null).setNegativeButton("ביטול", null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (prefs.shopping != snapshot) {
-                toast("The list changed. Open Edit again.")
+                toast("הרשימה השתנתה. פתח את העריכה מחדש.")
                 return@setOnClickListener
             }
             val next = snapshot.edit(field.text.toString())
             if (next == null) {
-                field.error = "Up to 80 items, 64 characters each."
+                field.error = "עד 80 מוצרים, עד 64 תווים לשם."
                 return@setOnClickListener
             }
             prefs.shopping = next
@@ -762,14 +917,14 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         val connected = core.glasses as? LensMooGlasses
         if (connected?.connected == true) {
             AlertDialog.Builder(this, DIALOG).setTitle(connected.displayName)
-                .setMessage("Aim at the centre of a single object. Colour is checked on this phone.")
-                .setPositiveButton("What colour?") { _, _ ->
+                .setMessage("כוון למרכז פריט אחד. בדיקת הצבע מתבצעת בטלפון.")
+                .setPositiveButton("איזה צבע זה?") { _, _ ->
                     openTab("command")
                     if (core.glasses === connected && connected.connected) core.requestCapture("color.identify")
                     else toast("Reconnect your glasses.")
                 }
-                .setNegativeButton("Disconnect") { _, _ -> core.disconnectGlasses() }
-                .setNeutralButton("Close", null).show()
+                .setNegativeButton("ניתוק") { _, _ -> core.disconnectGlasses() }
+                .setNeutralButton("סגור", null).show()
             return
         }
         val permissions = if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
@@ -779,7 +934,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     .map { it to (it.name ?: "Bluetooth device") }.sortedBy { it.second }
             }.getOrDefault(emptyList())
             if (devices.isEmpty()) return@ensure toast("Turn on Bluetooth and pair the glasses first.")
-            AlertDialog.Builder(this, DIALOG).setTitle("Choose your LensMoo glasses")
+            AlertDialog.Builder(this, DIALOG).setTitle("בחר את משקפי LensMoo")
                 .setItems(devices.map { it.second }.toTypedArray()) { _, index ->
                     val (device, name) = devices[index]
                     lensOwner(device, name)
@@ -797,15 +952,15 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             textDirection = View.TEXT_DIRECTION_LTR
         }
         val dialog = AlertDialog.Builder(this, DIALOG).setTitle(name)
-            .setMessage("Close LensMoo and Lens Lab. Use your verified Owner ID for this session only. Connecting synchronises the glasses clock.")
-            .setView(field).setPositiveButton("Connect", null).setNegativeButton("Cancel", null).create()
+            .setMessage("סגור את LensMoo ואת Lens Lab. המזהה המאומת נשמר בזיכרון לחיבור הנוכחי בלבד. החיבור מסנכרן את שעון המשקפיים.")
+            .setView(field).setPositiveButton("חיבור", null).setNegativeButton("ביטול", null).create()
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.setOnDismissListener { field.text.clear() }
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val id = field.text.toString().trim()
             if (!LensMooProtocol.looksLikeAccountId(id)) {
-                field.error = "Use the verified 32-character Owner ID."
+                field.error = "נדרש Owner ID מאומת באורך 32 תווים."
                 return@setOnClickListener
             }
             dialog.dismiss()
@@ -818,14 +973,14 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     // ------------------------------------------------------------------------- glasses gestures
     /** Learns one gesture and turns "Glasses tap talks to JARVIS" on. Nothing changes if no tap arrives. */
     private fun learnGesture() {
-        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("Teach the talk gesture")
-            .setMessage("Pause any music first. Then tap or swipe the glasses once, the way you want to call JARVIS.")
-            .setNegativeButton("Cancel") { _, _ -> JarvisCore.stopLearningGesture() }
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("בחירת מחווה להפעלת ג׳רוויס")
+            .setMessage("עצור מוזיקה והקש או החלק פעם אחת על המשקפיים כדי ללמד את ג׳רוויס את המחווה.")
+            .setNegativeButton("ביטול") { _, _ -> JarvisCore.stopLearningGesture() }
             .setOnCancelListener { JarvisCore.stopLearningGesture() }
             .show()
         JarvisCore.learnTalkGesture { g ->
             if (dialog.isShowing) dialog.dismiss()
-            if (g == null) toast("No tap reached JARVIS. Pause the music, then try again.")
+            if (g == null) toast("לא התקבלה לחיצה. עצור את המוזיקה ונסה שוב.")
             else {
                 JarvisCore.prefs.glassesTalk = true
                 JarvisCore.applyGesturePrefs()
@@ -853,7 +1008,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     private fun openAppInfo() = openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
 
     private fun openSettings(action: String, data: Uri? = null) {
-        runCatching { startActivity(Intent(action).apply { if (data != null) setData(data) }) }.onFailure { toast("Couldn't open that settings page.") }
+        runCatching { startActivity(Intent(action).apply { if (data != null) setData(data) }) }.onFailure { toast("מסך ההגדרות לא זמין במכשיר הזה.") }
     }
 
     /** Reply flow: write the text, then confirm the exact text and recipient, then send through RemoteInput. */
@@ -874,7 +1029,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     .setMessage(if (item.sensitive) "(message hidden)" else item.text.take(300))
                     .setView(field)
                     .setPositiveButton("Next") { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() }?.let { confirmReply(item, it, binding) } }
-                    .setNegativeButton("Cancel", null).show()
+                    .setNegativeButton("ביטול", null).show()
             }
         }
     }
@@ -922,7 +1077,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     }
                 }
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("ביטול", null).show()
     }
 
     private fun saveReminder(title: String, at: Long?) {
@@ -941,13 +1096,13 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 3; setPadding(48, 32, 48, 32)
         }
         AlertDialog.Builder(this, DIALOG).setTitle("Priority contacts").setView(field)
-            .setPositiveButton("Save") { _, _ -> JarvisCore.prefs.priorityContacts = field.text.toString().split('\n', ','); refresh() }
-            .setNegativeButton("Cancel", null).show()
+            .setPositiveButton("שמירה") { _, _ -> JarvisCore.prefs.priorityContacts = field.text.toString().split('\n', ','); refresh() }
+            .setNegativeButton("ביטול", null).show()
     }
 
     private fun <T> choose(title: String, options: List<Pair<String, T>>, then: (T) -> Unit) {
         AlertDialog.Builder(this, DIALOG).setTitle(title).setItems(options.map { it.first }.toTypedArray()) { _, i -> then(options[i].second) }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("ביטול", null).show()
     }
 
     private fun pickTime(title: String, minutes: Int, then: (Int) -> Unit) {
@@ -957,12 +1112,12 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     // ------------------------------------------------------------------------- JarvisCore.Ui
     override fun onStateChanged() = refresh()
 
-    override fun onConfirmRequest(req: Incoming.ConfirmRequest) = Unit   // shown as Approve / Cancel on the panel
+    override fun onConfirmRequest(req: Incoming.ConfirmRequest) { js("JarvisCC.closeTyping()"); openTab("command") }
 
     override fun onImage(jpeg: ByteArray) {
         val bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
         val view = android.widget.ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true }
-        AlertDialog.Builder(this, DIALOG).setView(view).setPositiveButton("Close", null).show()
+        AlertDialog.Builder(this, DIALOG).setView(view).setPositiveButton("סגור", null).show()
     }
 
     override fun requestPhoneCamera(req: Incoming.CaptureRequest): Boolean {
@@ -976,6 +1131,9 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     }
 
     // ------------------------------------------------------------------------------- helpers
+    private fun backgroundPermissions() = listOf(Manifest.permission.RECORD_AUDIO) +
+        if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     private fun ensure(perms: List<String>, then: () -> Unit) {
@@ -987,7 +1145,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
 
     companion object {
         private const val ORIGIN = "https://appassets.androidplatform.net"
-        private val NAV_TABS = setOf("command", "conversations", "memory", "workspace", "settings")
+        private val NAV_TABS = setOf("command", "daily", "conversations", "memory", "workspace", "settings")
         private val DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert
     }
 }

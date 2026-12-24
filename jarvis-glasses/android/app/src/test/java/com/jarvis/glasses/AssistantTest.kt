@@ -137,4 +137,17 @@ class AssistantTest {
         assertEquals("glasses", a.view.target)
         assertEquals(1, a.view.actions.size)
     }
+
+    @Test fun missedVoiceAnswerKeepsQuestionAndButtons() {
+        a.working("desktop","Claude · my actual question", "request-1")
+        val buttons = listOf(CcAction("confirm.yes", "Approve"), CcAction("confirm.no","Cancel",true))
+        a.confirmNeeded("Send?", buttons)
+        a.listeningStarted()
+        a.partialTranscript("background speech")
+        a.listeningStopped(false)
+        assertEquals(Phase.NOTICE, a.view.phase)
+        assertEquals("Claude · my actual question", a.view.ask)
+        assertEquals("Send?", a.view.reply)
+        assertEquals(buttons,a.view.actions)
+    }
 }

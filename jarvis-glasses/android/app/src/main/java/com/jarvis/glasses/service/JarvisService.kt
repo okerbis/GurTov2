@@ -27,7 +27,10 @@ class JarvisService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        JarvisCore.init(this)
         if (intent?.action == ACTION_STOP) {
+            JarvisCore.prefs.glassesTalk = false
+            JarvisCore.speech.cancel()
             JarvisCore.setHandsFree(false)
             JarvisCore.releaseGestures()
             JarvisCore.disconnectGlasses()
@@ -35,7 +38,6 @@ class JarvisService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        JarvisCore.init(this)
         val types = foregroundTypes(this)
         if (types == 0) { stopSelf(); return START_NOT_STICKY }
         ServiceCompat.startForeground(this, 1, notification(), types)
@@ -49,7 +51,7 @@ class JarvisService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, JarvisService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
             .setContentText(getString(R.string.service_text))
             .setContentIntent(open)
             .addAction(0, getString(R.string.stop), stop)

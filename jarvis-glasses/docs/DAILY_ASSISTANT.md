@@ -1,5 +1,11 @@
 # Everyday assistant scenarios
 
+## 2026-12-24 · JARVIS Daily 0.6.1
+
+See [Phone assistant](PHONE_ASSISTANT.md) for the updated 20-tool layout, recording, optional
+notifications and subscription controls. The home Tools shortcut opens the prior Daily page.
+The video tool, unlike the older analysis tools, deliberately publishes a user-requested clip.
+
 ## 2026-12-24 · JARVIS Daily 0.5.0
 
 Open Workspace / Daily. Use the keyboard or spoken commands. Hebrew responses depend on the phone's

@@ -39,6 +39,7 @@ class Risk(enum.IntEnum):
 ACTION_RISK: dict[str, Risk] = {
     # read-only
     "system.status": Risk.SAFE,
+    "message.intent": Risk.SAFE,  # redacted classification only, no action or external egress
     "memory.recall": Risk.SAFE,
     "memory.remember": Risk.SAFE,
     "vision.analyze": Risk.SAFE,
@@ -66,6 +67,7 @@ ACTION_RISK: dict[str, Risk] = {
     # externally visible
     "display.show": Risk.EXTERNAL,
     "display.presentation": Risk.EXTERNAL,
+    "claude.ask": Risk.EXTERNAL,
     "message.send": Risk.EXTERNAL,
     "remote.enable": Risk.EXTERNAL,
     # never

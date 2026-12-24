@@ -14,8 +14,8 @@ android {
         applicationId = "com.jarvis.glasses"
         minSdk = 29
         targetSdk = 35
-        versionCode = if (dailyTrial) 8 else 7
-        versionName = if (dailyTrial) "0.5.0" else "0.4.0"
+        versionCode = if (dailyTrial) 10 else 7
+        versionName = if (dailyTrial) "0.6.1" else "0.4.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
@@ -62,6 +62,7 @@ android {
             // No release signing config is stored in Git. Sign locally (see android/README.md).
         }
     }
+    if (dailyTrial) sourceSets.getByName("staging").manifest.srcFile("src/daily/AndroidManifest.xml")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

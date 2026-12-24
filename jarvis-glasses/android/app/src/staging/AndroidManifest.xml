@@ -1,6 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application android:icon="${trialIcon}" tools:replace="android:icon">
+        <activity android:name=".ui.CommandCenterActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- Personal test build: no access to other apps' notifications. -->
         <service android:name=".notify.JarvisNotificationService" tools:node="remove" />
     </application>

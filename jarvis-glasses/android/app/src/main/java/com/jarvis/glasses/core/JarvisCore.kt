@@ -5,6 +5,8 @@ import com.jarvis.glasses.vision.ColourProbe
 import com.jarvis.glasses.vision.GlassesColour
 import android.content.Context
 import com.jarvis.glasses.assist.Daily
+import com.jarvis.glasses.assist.LocalTimer
+import com.jarvis.glasses.assist.PhoneRequest
 import com.jarvis.glasses.assist.Daily.Op
 import com.jarvis.glasses.assist.Memory
 import com.jarvis.glasses.assist.Products
@@ -39,6 +41,8 @@ import com.jarvis.glasses.protocol.PcVoiceInfo
 import com.jarvis.glasses.notify.NotificationCenter
 import com.jarvis.glasses.notify.NotificationItem
 import com.jarvis.glasses.notify.Triage
+import com.jarvis.glasses.notify.DailyMessageService
+import com.jarvis.glasses.notify.MessageFollowup
 import com.jarvis.glasses.store.AlertPolicy
 import com.jarvis.glasses.store.ConversationLog
 import com.jarvis.glasses.store.LocalDb
@@ -150,6 +154,15 @@ object JarvisCore {
 
     var glasses: GlassesAdapter? = null
         private set
+    @Volatile private var videoBusy = false
+    @Synchronized internal fun reserveVideo(): LensMooGlasses? {
+        if (videoBusy || colourJob != null || pendingConfirm != null || !prefs.visionAllowed) return null
+        val lens = (glasses as? LensMooGlasses)?.takeIf { it.connected } ?: return null
+        videoBusy = true
+        return lens
+    }
+    @Synchronized internal fun releaseVideo() { videoBusy = false }
+
     @Volatile private var colourJob: Any? = null
     private var glassesFactory: (() -> GlassesAdapter)? = null
     private val glassesBackoff = Backoff(baseMs = 2_000, maxMs = 60_000)
@@ -281,9 +294,9 @@ object JarvisCore {
             is Incoming.ConfirmRequest -> {
                 note("אישור נדרש (${m.risk}): ${m.summary}")
                 pendingConfirm = m
-                assistant.confirmNeeded(m.summary, listOf(CcAction("confirm.yes", "Approve"), CcAction("confirm.no", "Cancel", true)))
+                assistant.confirmNeeded(m.summary, listOf(CcAction("confirm.yes", "אישור"), CcAction("confirm.no", "ביטול", true)))
                 val left = (m.expiresAt * 1000 - System.currentTimeMillis()).toLong().coerceIn(1_000, 300_000)
-                main.postDelayed({ if (pendingConfirm === m) { pendingConfirm = null; if (assistant.view.phase == Phase.NOTICE) assistant.stop() } }, left)
+                main.postDelayed({ if (pendingConfirm === m) { pendingConfirm = null; if (assistant.view.actions.any { it.id == "confirm.yes" }) assistant.stop() } }, left)
                 if (SpeechIO.isHebrew(m.summary)) say("${m.summary} כן או לא?")
                 else say(if (m.summary.trimEnd().endsWith("?")) m.summary else "${m.summary.trimEnd().trimEnd('.')}? Yes or no, sir.")
                 ui?.onConfirmRequest(m)
@@ -303,6 +316,16 @@ object JarvisCore {
     fun sendText(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
+        if (pendingConfirm != null) return
+        if (MessageFollowup.isQuestion(t)) { answerFollowup(); return }
+        if (suggested != null) {
+            when (com.jarvis.glasses.voice.Hebrew.normalize(t)) {
+                "כן תוסיף","כן תוסיף לרשימה","תוסיף את זה לרשימה" -> { followAction("follow.add"); return }
+                "לא","לא עכשיו","אל תוסיף" -> { followAction("follow.dismiss"); return }
+            }
+            suggested = null
+        }
+        PhoneRequest.parse(t)?.let { handlePhone(it); return }
         if (t.startsWith("השווה מחירים ") || t.startsWith("תשווה מחירים ")) {
             val offers = t.substringAfter("מחירים ")
             dailyReply(com.jarvis.glasses.assist.UnitPrice.compare(offers)
@@ -573,7 +596,7 @@ object JarvisCore {
             assistant.failed("Vision is switched off in Settings.")
             speakLine("Vision is switched off, sir.", "הראייה כבויה בהגדרות."); return
         }
-        if (colourJob != null) return
+        if (videoBusy || colourJob != null) return
         val lens = glasses as? LensMooGlasses
         if (purpose == "color.identify" && (lens != null || glassesFactory != null && glasses == null)) {
             if (lens?.connected != true) {
@@ -600,11 +623,159 @@ object JarvisCore {
         dataChanged()
     }
 
+    private val recentMessage = MessageFollowup()
+    private var followSerial = 0
+    private var demoMessage = false
+    private var suggested: Pair<String,Long>? = null
+    private fun nowMs() = android.os.SystemClock.elapsedRealtime()
+    internal fun clearFollowup() {
+        followSerial++
+        recentMessage.clear()
+        suggested = null
+    }
+
+    /** These lines use only the Android TTS engine, with a generic fallback if Hebrew is missing. */
+    private fun phoneNotice(text: String, english: String, vararg buttons: CcAction) {
+        val line = if (speech.canSpeak(text)) text else english
+        val aloud = prefs.speakReplies && speech.canSpeak(line)
+        assistant.local("הודעות", text, aloud, actions = buttons.toList())
+        if (aloud) speech.speak(line)
+    }
+
+    internal fun announceFollowup(meaning: MessageFollowup.Meaning, group: String? = null, demo: Boolean = false) {
+        val cal = java.util.Calendar.getInstance()
+        val minute = cal.get(java.util.Calendar.HOUR_OF_DAY)*60 + cal.get(java.util.Calendar.MINUTE)
+        if (pendingConfirm != null || (!demo && (assistant.busy || voice.busy || speech.engineBusy ||
+            !AlertPolicy.shouldAnnounce(prefs.proactiveAlerts,prefs.quietHoursOn,minute,prefs.quietStart,prefs.quietEnd,false)))) {
+            clearFollowup()
+            return
+        }
+        if (demo || demoMessage) clearFollowup()
+        demoMessage = demo
+        val serial = ++followSerial
+        suggested = null
+        recentMessage.remember(meaning,nowMs())
+        main.postDelayed({ if (serial == followSerial) clearFollowup() }, MessageFollowup.TTL)
+        val intro = when {
+            group == null -> "יש הודעה מאשתך."
+            group.isBlank() -> "הגיעה הודעה מקבוצה."
+            else -> "A message from the group $group."
+        }
+        val fallback = if (group == null) "A message from your wife." else "A group message. Check your phone."
+        phoneNotice(if (demo) "הדגמה. $intro" else intro, if (demo) "Demo. $fallback" else fallback,
+            CcAction("follow.ask","על מה זה?"))
+    }
+
+    private fun answerFollowup() {
+        if (pendingConfirm != null) return
+        val m = recentMessage.take(nowMs())
+        if (m == null || (!demoMessage && !DailyMessageService.connected)) {
+            phoneNotice("אין הודעה חדשה שאפשר לסכם. בדוק בטלפון.", "There is no recent alert to summarize.")
+            return
+        }
+        val serial = followSerial
+        fun finish(result: MessageFollowup.Meaning) {
+            if (serial != followSerial || pendingConfirm != null) return
+            val product = result.product
+            if (product == null) phoneNotice(result.title,"Please check your phone.")
+            else {
+                suggested = product to (nowMs()+30_000L)
+                phoneNotice(result.title+" להוסיף לרשימת הקניות?", "Please check your phone.",
+                    CcAction("follow.add","הוסף $product"),CcAction("follow.dismiss","לא עכשיו"))
+            }
+        }
+        if (m.hint == null) { finish(m); return }
+        val opt = DailyMessageService.options(app).getBoolean("localModel",false)
+        val id = if (opt && pcConnected) connection?.sendOnce(lang(Messages.command("message.intent",
+            JSONObject().put("hint",m.hint)))) else null
+        if (id == null) { finish(MessageFollowup.PRIVATE); return }
+        assistant.working("desktop","בדיקת הכוונה במחשב")
+        quiet[id] = { response ->
+            val kind = (response as? Incoming.Reply)?.data?.optString("intent")
+            finish(if (kind == "shopping") MessageFollowup.Meaning("נראה שהיא מבקשת שתביא ${m.product}.",m.product)
+                else MessageFollowup.PRIVATE)
+        }
+        main.postDelayed({
+            if (quiet.remove(id) != null) {
+                quietDone.addLast(id)
+                while (quietDone.size > 50) quietDone.removeFirst()
+                finish(MessageFollowup.PRIVATE)
+            }
+        },12_000L)
+    }
+
+    internal fun followAction(id: String) {
+        if (pendingConfirm != null) return
+        when (id) {
+            "follow.ask" -> answerFollowup()
+            "follow.add" -> {
+                val item = suggested
+                clearFollowup()
+                if (item == null || nowMs() > item.second) phoneNotice("האישור פג. לא שיניתי את הרשימה.", "Approval expired.")
+                else {
+                    val (next, reply) = prefs.shopping.command("תוסיף ${item.first} לרשימת הקניות") ?: return
+                    prefs.shopping = next
+                    phoneNotice(reply,"Shopping list updated.",CcAction("shopping","רשימת קניות"))
+                    dataChanged()
+                }
+            }
+            "follow.dismiss" -> { clearFollowup(); phoneNotice("הרשימה נשארה כפי שהיא.", "No change.") }
+        }
+    }
+
+    internal var timerSuggestion = 300
+        private set
+
+    internal fun timerFinished() {
+        if (pendingConfirm == null && !assistant.busy && observers.isNotEmpty())
+            assistant.local("טיימר", "הזמן הסתיים.", false, actions = listOf(CcAction("timer.open","טיימר חדש")))
+        dataChanged()
+    }
+
+    internal fun handlePhone(request: PhoneRequest) {
+        if (pendingConfirm != null) return
+        val timer = CcAction("timer.open","טיימר")
+        val stop = CcAction("timer.cancel","ביטול הטיימר",true)
+        val clock = CcAction("timer.clock","דרך השעון")
+        val claude = CcAction("claude.open","פתיחת Claude")
+        fun remaining() {
+            val s = ((LocalTimer.remaining(app) + 999) / 1000).toInt()
+            if (s > 0) dailyReply("נותרו ${PhoneRequest.duration(s)}.", stop, title = "טיימר")
+            else dailyReply("אין טיימר פעיל בג׳רוויס.", timer, title = "טיימר")
+        }
+        when (request) {
+            PhoneRequest.TimerHelp -> dailyReply("לכמה זמן? למשל, טיימר לחמש דקות.", timer, title = "טיימר")
+            PhoneRequest.Remaining -> remaining()
+            PhoneRequest.Stop -> dailyReply(if (LocalTimer.cancel(app)) "ביטלתי את הטיימר." else "אין טיימר פעיל בג׳רוויס.", timer, title = "טיימר")
+            is PhoneRequest.Start -> {
+                timerSuggestion = request.seconds
+                when (LocalTimer.start(app, request.seconds)) {
+                    LocalTimer.Result.STARTED -> dailyReply("הפעלתי טיימר למשך ${PhoneRequest.duration(request.seconds)}.", stop, title = "טיימר")
+                    LocalTimer.Result.BUSY -> dailyReply("כבר יש טיימר פעיל. הוא ממשיך לספור.", timer, title = "טיימר")
+                    LocalTimer.Result.EXACT -> dailyReply("הטיימר לא הופעל. אפשר לאשר שעונים ותזכורות ולנסות שוב, או לפתוח את השעון.", CcAction("timer.exact","הרשאה"), clock, title = "טיימר")
+                    LocalTimer.Result.NOTIFICATIONS -> dailyReply("הטיימר לא הופעל. אפשר לאפשר התראות ולנסות שוב, או לפתוח את השעון.", CcAction("timer.notifications","התראות"), clock, title = "טיימר")
+                    LocalTimer.Result.FAILED -> dailyReply("הטיימר לא הופעל. נסה דרך השעון.", clock, title = "טיימר")
+                }
+            }
+            PhoneRequest.Claude -> dailyReply("אפשר לפתוח את קלוד בטלפון או לומר ״שאל את קלוד״ ואת השאלה למחשב.", claude, title = "Claude")
+            is PhoneRequest.AskClaude -> {
+                if (request.text.isBlank() || request.text.length > 2000) {
+                    dailyReply("אפשר לשלוח שאלה של עד 2,000 תווים.", title = "Claude")
+                    return
+                }
+                val id = if (pcConnected) connection?.sendOnce(lang(Messages.command("claude.ask",
+                    JSONObject().put("text",request.text)))) else null
+                if (id != null) assistant.working("desktop", "Claude · ${request.text}", id)
+                else dailyReply("אין חיבור למחשב. השאלה לא נשלחה. אפשר לפתוח את קלוד בטלפון.", claude, title = "Claude")
+            }
+        }
+    }
+
     private val journalAction = CcAction("daily.journal", "הזיכרונות שלי")
     private val phoneScan = CcAction("daily.phone", "סריקה בטלפון")
 
     internal fun dailyAction(task: Daily) {
-        if (pendingConfirm != null || colourJob != null) return
+        if (videoBusy || pendingConfirm != null || colourJob != null) return
         if (task.key.length > 64 || task.detail.length > 220) {
             dailyReply("בחר שם קצר יותר ותיאור של עד 220 תווים.")
             return
@@ -750,6 +921,7 @@ object JarvisCore {
     }
 
     private fun capture(req: Incoming.CaptureRequest) {
+        if (videoBusy) { assistant.failed("המצלמה מצלמת וידאו."); return }
         val g = glasses
         if (g != null && g.connected) {
             note("מצלם במשקפיים…")
@@ -968,7 +1140,7 @@ object JarvisCore {
         main.postDelayed(cancel, timeoutMs)
     }
 
-    /** The notification's Stop: let go of the keys until JARVIS is opened again (the setting stays on). */
+    /** The notification's Stop: release media keys after the service clears the gesture preference. */
     fun releaseGestures() { stopLearningGesture(); buttons?.release(); buttons = null }
 
     fun stopLearningGesture() { cancelLearning?.let { main.removeCallbacks(it); learning = null; cancelLearning = null; applyGesturePrefs() } }
@@ -999,8 +1171,11 @@ object JarvisCore {
                 awaitingCommand = false
                 val first = candidates.first()
                 val pc = pendingConfirm
-                if (pc != null && (YES.containsMatchIn(first) || NO.containsMatchIn(first))) {
-                    note("אני: $first"); confirm(pc.confirmationId, YES.containsMatchIn(first)); return
+                if (pc != null) {
+                    val answer = first.trim().trimEnd('.', '!', '?').trim()
+                    if (YES.matches(answer) || NO.matches(answer)) confirm(pc.confirmationId, YES.matches(answer))
+                    else assistant.confirmNeeded(pc.summary, listOf(CcAction("confirm.yes","אישור"),CcAction("confirm.no","ביטול",true)))
+                    return
                 }
                 sendText(first)
                 return

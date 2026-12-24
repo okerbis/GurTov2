@@ -1,5 +1,17 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-24 · JARVIS Daily 0.6.1
+
+Implemented on the existing Daily package. The home screen has a video entry point, a local
+countdown, a Claude menu and 20 manual tools. Short windows retain navigation and approvals.
+Video copies the authenticated LensMoo preview to a silent, bounded MP4 with a visible recording
+screen. This is not a new glasses firmware capability. Optional notification access uses a
+separate Daily service with no persistent inbox. A one-shot follow-up can suggest one item for
+explicit approval. Hebrew/English speech is split at script boundaries on the phone.
+Optional PC actions cover masked intent classification via loopback Ollama and separate,
+confirmed Claude Code questions. Both are off by default in the phone flows that require opt-in.
+No hardware evidence levels changed. Field validation is still required. See docs/PHONE_ASSISTANT.md.
+
 ## 2026-12-24 · JARVIS Daily 0.5.0
 
 Daily 0.5.0 adds a single Hebrew tools page for local scenarios. Implemented a bounded journal for

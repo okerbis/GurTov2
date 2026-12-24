@@ -92,8 +92,8 @@ button, input { -webkit-tap-highlight-color: transparent; }
   white-space: nowrap; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; transition: color 0.4s; }
 #nav button[aria-current="page"] { color: #8fecff; }
 
-/* Cover screen and other small windows: the core, its state and the last line only. */
-.compact #top, .compact #labels, .compact #nav, .compact #typeBtn, .compact #actions, .compact #page { display: none !important; }
+/* Compact windows retain the keyboard, confirmations and page navigation. */
+.compact #labels, .compact.small #top, .compact.subpage #top { display: none !important; }
 .compact #panel { left: 14px; right: 14px; bottom: 10px; gap: 4px; }
 .compact #statusRow { min-height: 24px; justify-content: center; }
 .compact #statusLine { font-size: 13px; }
@@ -108,3 +108,42 @@ button, input { -webkit-tap-highlight-color: transparent; }
 #rows[data-page="daily"] .row { height: 98px; }
 #rows[data-page="daily"] .row:last-child { margin-bottom: 60px; }
 #rows[data-page="daily"] .row .n { font-weight: 500; }
+
+/* Daily shortcuts and navigation. Use text and outlines in addition to colour. */
+#quick { display: grid; grid-template-columns: 0.9fr 0.9fr 1.24fr 1fr; gap: 5px; flex: none; }
+#quick button, #categories button { padding: 0 7px; min-height: 46px; border-radius: 15px; border: 1px solid #365672; background: #0b1e34; color: #d7eeff; font: 500 16px Heebo, sans-serif; }
+#quick #dailyBtn, #categories button[aria-pressed="true"] { background: #96e7fa; color: #001926; font-weight: 700; border-color: #d3f6ff; }
+#timerBtn.running { direction: ltr; font-variant-numeric: tabular-nums; border: 2px solid #9aeeff; background: #18374b; }
+#statusLine, #actions { direction: rtl; }
+#hint { margin: 0 10px 0 0; color: #b5ccde; }
+#talk { gap: 4px; flex: 1 1 0; }
+#panel { overflow-y: auto; }
+#actions { gap: 6px; display: grid; grid-template-columns: repeat(auto-fit,minmax(98px,1fr)); }
+.act { background: #13304a; border-radius: 12px; padding: 4px 6px; text-decoration: none; color: #b1f0ff; }
+#nav { grid-template-columns: repeat(5,minmax(0,1fr)); direction: rtl; }
+#nav button[aria-current="page"] { font-weight: 700; border-top: 2px solid currentColor; }
+#categories { display:flex; position:absolute; left: 12px; right: 12px; overflow-x:auto; gap: 6px; scrollbar-width:none; }
+#categories button { white-space:nowrap; flex:1 0 auto; min-height:44px; font-size:14px; }
+.daily #title { text-align:right; font-size:28px; }
+#rows[data-page="daily"], .compact #rows { left: 14px; right: 14px; }
+#rows[data-page="daily"] .row { height:auto; padding: 0; margin: 0 0 8px; border-radius:16px; border:1px solid #233e54; background: #071727; }
+#rows[data-page="daily"] .row > button.main { min-height: 76px; padding: 12px 16px; justify-content:center; }
+#rows[data-page="daily"] .row .m { color:#b6d1e5; display:block; }
+#rows[data-page="daily"] .row .n { white-space: normal; font-size:18px; }
+#rows[data-page="daily"] .row > button.main:active, #quick button:active { background: #245673; color: white; }
+#back { left:16px; height:44px; padding:0 12px; }
+.compact #title { font-size:24px; right: 16px; }
+.compact #pageNote { left: 16px; right: 16px; max-height: 44px; overflow-y:auto; }
+.compact.subpage #cv, .compact.subpage #gl, .daily #cv, .typing.compact #cv, .typing.compact #gl, .typing.compact #core { visibility:hidden; }
+.compact #nav button { height: 56px; font-size:12px; gap:3px; }
+.compact #nav svg { height:22px; }
+.compact #statusRow { justify-content: space-between; min-height:44px; }
+.compact #typeBtn { margin-right:0; }
+.compact #talk { min-height: 40px; }
+.compact .row > button.main { margin:0 !important; width:100% !important; }
+.compact .acts { margin-left:0 !important; }
+:focus-visible { outline: 2px solid white; outline-offset:-3px; }
+
+#quick button { min-width: 0; padding: 0 3px; font-size: 15px; }
+#videoBtn::before { content: ""; display:inline-block; margin-left: 5px; width: 9px; height: 9px; border-radius: 50%; background:#ff9f99; }
+@media (max-width: 360px) { #quick button { font-size: 14px; } #timerBtn.running { font-size: 13px; } }

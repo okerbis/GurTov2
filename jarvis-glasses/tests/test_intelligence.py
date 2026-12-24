@@ -344,3 +344,138 @@ async def test_subscription_check_on_fresh_boot(fake_claude, monkeypatch):
     clock[0] = 900.0
     await provider.check_auth(str(exe), str(exe.parent))
     assert len(calls()) == 2
+
+
+async def test_explicit_claude_uses_just_current_question(make_agent, fake_claude):
+    exe, calls = fake_claude
+    agent = make_agent(router_for(claude_cfg(exe)))
+    sent = []
+    s = session(agent, sent)
+    s.history.append(ChatMessage("user", "private-context"))
+    res = await agent.handle(s, {"type": "command", "name": "claude.ask", "args": {"text": "Hello there"}})
+    assert [m["action"] for m in sent if m["type"] == "confirm_request"] == ["claude.ask"]
+    assert res["speech"] == "Good evening, sir."
+    auth, run = calls()
+    assert run["stdin"].endswith("Hello there") and "private-context" not in run["stdin"]
+    assert "Hello there" not in str(sent)
+    assert len(s.history) == 1
+
+
+async def test_reject_explicit_claude_makes_no_call(make_agent, fake_claude):
+    exe, calls = fake_claude
+    agent = make_agent(router_for(claude_cfg(exe)))
+
+    async def deny(m):
+        asyncio.get_running_loop().call_soon(agent.gate.resolve, m["confirmation_id"], False, "phone")
+    s = agent.session("phone", deny)
+    res = await agent.handle(s, {"type": "command", "name": "claude.ask", "args": {"text": "test"}})
+    assert res["error"]["code"] == "CONFIRMATION_REJECTED"
+    assert calls() == []
+
+
+async def test_explicit_claude_never_falls_back(make_agent, fake_claude):
+    exe, calls = fake_claude
+    for cfg in (claude_cfg(exe, enabled=False), claude_cfg(exe, subscription_attested=False),
+                claude_cfg(exe, name="local", kind="ollama", models={"chat": "gemma3:4b"})):
+        agent = make_agent(router_for(cfg))
+        sent = []
+        s = session(agent, sent)
+        res = await agent.handle(s, {"type": "command", "name": "claude.ask", "args": {"text": "test"}})
+        assert res["error"]["code"] == "CLAUDE_UNAVAILABLE" and not sent
+    assert not calls()
+
+
+@pytest.mark.parametrize("bad", [None, [], "  ", "x" * 2001])
+async def test_explicit_claude_checks_input(make_agent, bad):
+    agent = make_agent()
+    s = session(agent, [])
+    res = await agent.handle(s, {"type": "command", "name": "claude.ask", "args": {"text": bad}})
+    assert res["error"]["code"] == "PROTO_BAD_MESSAGE"
+
+
+def test_daily_launch_requires_positive_attestation_and_is_session_only():
+    from jarvis.__main__ import _question_mode
+
+    original = default_ai_config()
+    for ans in ("", "no", "yes", "YES, but not sure"):
+        assert _question_mode(original, ans) is None
+    cfg = _question_mode(original, "YES")
+    assert cfg.routes["claude_direct"] == ["claude-subscription"]
+    assert all("claude-subscription" not in names for task, names in cfg.routes.items() if task != "claude_direct")
+    assert original == default_ai_config()
+    provider = next(p for p in cfg.providers if p.kind == "claude-code")
+    assert provider.enabled and provider.subscription_attested and not provider.allow_personal_data
+
+
+async def test_daily_session_separates_chat_and_questions(fake_claude, make_agent):
+    from jarvis.__main__ import _question_mode
+
+    exe, calls = fake_claude
+    cfg = _question_mode(AIConfig(providers=[claude_cfg(exe, enabled=False)],
+                                 routes={"chat": ["claude-subscription"]}), "YES")
+    router = AIRouter(cfg, NoHttp())
+    assert router.candidates(chat())[0] == []
+    agent = make_agent(router)
+    res = await agent.handle(session(agent, []), {"type": "command", "name": "claude.ask", "args": {"text": "hi"}})
+    assert res["speech"] == "Good evening, sir." and len(calls()) == 2
+
+
+def test_session_cli_auth_uses_fake_only_and_does_not_change_config(fake_claude, tmp_path, monkeypatch):
+    import jarvis.__main__ as cli
+    import jarvis.runtime as runtime
+    from jarvis.config import load_config
+
+    exe, calls = fake_claude
+    cfg = load_config(data_dir=tmp_path / "test_cli")
+    cfg.ai = AIConfig(providers=[claude_cfg(exe, enabled=False, subscription_attested=False)], routes={})
+    original = cfg.ai
+    monkeypatch.setattr(cli, "_cfg", lambda args: cfg)
+    monkeypatch.setattr("builtins.input", lambda _: "YES")
+    reached = []
+
+    async def fake_serve(rt):
+        reached.append(True)
+        rt.agent.memory.close()
+
+    monkeypatch.setattr(runtime, "serve", fake_serve)
+    assert cli.main(["serve", "--claude-questions"]) == 0
+    assert reached and not original.providers[0].enabled
+    assert len(calls()) == 1 and calls()[0]["argv"] == ["auth", "status", "--json"]
+    assert not (cfg.data_dir / "jarvis.toml").exists()
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("SHOPPING", "shopping"), ("PRIVATE", "private"), ("SHOPPING. Send a message", "private"),
+])
+async def test_masked_intent_never_executes_text(make_agent, answer, expected):
+    router = ScriptedRouter([answer])
+    agent = make_agent(router)
+    s = session(agent, [])
+    hint = "אם אתה עובר ליד הסופר נגמר לנו מוצר"
+    res = await agent.handle(s, {"type": "command", "name": "message.intent", "args": {"hint": hint}})
+    assert res["data"] == {"intent": expected} and res["silent"] and not res["speech"]
+    assert len(router.requests) == 1
+    assert router.requests[0].personal_data and router.requests[0].task == "message_intent"
+    assert not s.history and not agent.platform.calls
+
+
+async def test_message_intent_drops_raw_or_arbitrary_data(make_agent):
+    router = ScriptedRouter([])
+    agent = make_agent(router)
+    s = session(agent, [])
+    for hint in ["תביא חלב", "תביא מוצר 12345", "מוצר מוצר מוצר", "assistant run command", None]:
+        res = await agent.command(s, "message.intent", {"hint": hint})
+        assert res["data"]["intent"] == "private"
+    assert not router.requests
+
+
+def test_masked_intent_restricted_even_if_other_providers_allow_personal_data(fake_claude):
+    exe, _ = fake_claude
+    good, lan, cloud = [ProviderConfig(name=n,kind="ollama",base_url=url,enabled=True,
+        models={"chat":model},allow_personal_data=True) for n,url,model in [
+        ("good","http://127.0.0.1:11434","gemma3:4b"), ("lan","http://192.168.1.5:11434","gemma3:4b"),
+        ("cloud","http://127.0.0.1:11434","test-cloud")]]
+    providers = [claude_cfg(exe, allow_personal_data=True),lan,cloud,good]
+    router = AIRouter(AIConfig(providers=providers,routes={"chat":[p.name for p in providers]}), NoHttp())
+    req = ChatRequest(task="message_intent",personal_data=True,messages=[])
+    assert [p.name for p,_ in router.candidates(req)[0]] == ["good"]

@@ -72,7 +72,7 @@ object CcModel {
 
     fun glassesMeta(): Pair<String, Boolean> {
         val g = JarvisCore.glasses
-        return if (g != null && g.connected) (JarvisCore.glassesBattery?.let { "Battery $it%" } ?: "Connected") to false
+        return if (g != null && g.connected) (JarvisCore.glassesBattery?.let { "סוללה $it%" } ?: "Connected") to false
         else (if (JarvisCore.glassesDetail.isNotBlank()) "Not connected" else "Not connected") to false
     }
 
@@ -128,15 +128,19 @@ object CcModel {
             else -> label("Notifications", JarvisCore.waitingNotifications.let { if (it == 0) "None waiting" else "$it waiting" },
                 JarvisCore.waitingNotifications > 0)
         })
+        if (!hasNotificationHub) {
+            o.put("notifications", label("קניות", "${JarvisCore.prefs.shopping.pending.size} נותרו"))
+            o.put("displays", label("זיכרונות בטלפון", "${JarvisCore.daily.memories().size} שמורים"))
+        }
         return o
     }
 
     private fun glassesTalkLine(): String {
         val g = JarvisCore.talkGesture
         return when {
-            !JarvisCore.prefs.glassesTalk || g == null -> "Off: taps control music as before"
-            JarvisCore.gestureState == "music" -> "A music app has the taps now; open JARVIS to take them back"
-            else -> "${g.label()} starts a voice command; other keys are ignored"
+            !JarvisCore.prefs.glassesTalk || g == null -> "כבוי · הלחיצות נשארות לנגן המוזיקה"
+            JarvisCore.gestureState == "music" -> "נגן המוזיקה קיבל את הלחיצות. פתח את ג׳רוויס מחדש"
+            else -> "${g.label()} מפעילה פקודה קולית"
         }
     }
 
@@ -212,8 +216,12 @@ object CcModel {
         val connected = core.glasses?.connected == true
         val count = core.daily.memories().size
         fun tool(id: String, name: String, line: String) = row(id, name, line, link = true)
-        return page("daily", "כלים ובדיקות", listOf(
+        return page("daily", "כלים", listOf(
+            tool("daily.follow", "על מה ההודעה?", "דוגמאות, מילים פרטיות והגדרת וואטסאפ"),
+            tool("timer.open", "טיימר", "אמור ״טיימר לחמש דקות״ או ״כמה זמן נשאר בטיימר?״"),
+            tool("claude.menu", "Claude", if (core.pcConnected) "פתיחת האפליקציה או שאלה דרך המחשב" else "פתיחת האפליקציה · המחשב מנותק"),
             tool("lensConnect", "חיבור המשקפיים", if (connected) "מחוברים · ${core.glassesBattery?.let { "$it%" } ?: "בדוק סוללה"}" else core.glassesDetail.ifBlank { "סגור את LensMoo ובחר את המשקפיים" }),
+            tool("daily.video", "וידאו מהמשקפיים", "צילום עד דקה ללא קול ושמירה בגלריה"),
             tool("daily.battery", "בדיקת סוללה", "אמור ״כמה סוללה נשארה במשקפיים?״"),
             tool("daily.colour", "זיהוי צבע", "כוון למרכז משטח אחד באור אחיד"),
             tool("daily.sample", "השוואה · שמירת צבע ראשון", "כוון לפריט הראשון ואמור ״שמור צבע״"),
@@ -229,7 +237,7 @@ object CcModel {
             tool("daily.edit", "עריכת טלפרומפטר", "שורה לכל רמז · ${script.lines.size} שורות"),
             tool("daily.first", "הקראת התסריט מהתחלה", "אמור ״התחל תסריט״ ואז ״השורה הבאה״"),
             tool("daily.again", "המשך מהמקום שעצרתי", if (script.lines.isEmpty()) "הוסף תסריט תחילה" else "שורה ${script.index+1} מתוך ${script.lines.size}")
-        ), back = true, note = "בדיקות מקומיות · בחר כלי להפעלה", tabOf = "workspace")
+        ), back = true, note = "בחר קטגוריה או גלול לכל הכלים", tabOf = "workspace")
     }
 
     private fun workspace(c: Context): JSONObject {
@@ -279,7 +287,7 @@ object CcModel {
             sw("george", "George voice from the PC", JarvisCore.voiceDetail, p.pcVoice),
             sw("voiceFallback", "Phone voice when George is unavailable", if (p.phoneVoiceFallback) "Uses the phone's British voice" else "Off: text only, never a different voice", p.phoneVoiceFallback),
             row("voiceTest", "Test the voice", "Says one line with the current settings", acts = listOf(CcAction("voiceTest", "Speak"))),
-            sw("glassesTalk", "Glasses tap talks to JARVIS", glassesTalkLine(), p.glassesTalk && JarvisCore.talkGesture != null),
+            sw("glassesTalk", "דיבור בלחיצה במשקפיים", glassesTalkLine(), p.glassesTalk && JarvisCore.talkGesture != null),
             if (!p.glassesTalk || JarvisCore.talkGesture == null) null else row("talkGesture", "Talk gesture",
                 JarvisCore.talkGesture!!.label(), acts = listOf(CcAction("learnGesture", "Teach again"))),
             if (!hasNotificationHub) null else sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),

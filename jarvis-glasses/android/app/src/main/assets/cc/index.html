@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="he">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -23,16 +23,22 @@
   <div id="labels"></div>
 
   <section id="panel">
+    <div id="quick" dir="rtl">
+      <button id="dailyBtn" type="button">כלים</button>
+      <button id="videoBtn" type="button" aria-label="צילום וידאו מהמשקפיים">וידאו</button>
+      <button id="timerBtn" type="button">טיימר</button>
+      <button id="claudeBtn" type="button" dir="ltr">Claude</button>
+    </div>
     <div id="statusRow">
       <div id="statusLine"><span id="status"></span><span id="hint"></span></div>
-      <button type="button" id="typeBtn" aria-label="Type instead of speaking">
+      <button type="button" id="typeBtn" aria-label="הקלדת פקודה">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6 9.7h.01M9 9.7h.01M12 9.7h.01M15 9.7h.01M18 9.7h.01M6 12.6h.01M18 12.6h.01M8.5 15.2h7"></path></svg>
       </button>
     </div>
     <form id="askForm" hidden>
       <label for="ask" class="sr">Your request</label>
-      <input id="ask" name="ask" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="What do you need, sir?">
-      <button type="submit">Send</button>
+      <input id="ask" maxlength="2000" name="ask" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="מה לעשות?">
+      <button type="submit">שלח</button>
     </form>
     <div id="talk" aria-live="polite">
       <div id="askText" dir="auto"></div>
@@ -42,18 +48,19 @@
   </section>
 
   <section id="page" hidden>
-    <button type="button" id="back" hidden>Back</button>
+    <button type="button" id="back" hidden>חזרה</button>
     <h1 id="title"></h1>
     <div id="pageNote" dir="auto"></div>
+    <div id="categories" dir="rtl" hidden></div>
     <div id="rows"></div>
   </section>
 
   <nav id="nav" aria-label="Main">
-    <button type="button" data-tab="command"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="13" cy="13" rx="11" ry="4.4" transform="rotate(35 13 13)"></ellipse><ellipse cx="13" cy="13" rx="11" ry="4.4" transform="rotate(-35 13 13)"></ellipse><circle cx="13" cy="13" r="2" fill="currentColor"></circle></svg>Command Center</button>
-    <button type="button" data-tab="conversations"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 9.5h13M3 14h8M23 12v4.5M19.5 10v8.500M3 18.500h11"></path></svg>Conversations</button>
-    <button type="button" data-tab="memory"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M7 7l6 5.500M19.500 6L13 12.500M13 12.500L6 19M13 12.500l7 6"></path><circle cx="6" cy="6" r="2.200"></circle><circle cx="20.500" cy="5.500" r="2.200"></circle><circle cx="5" cy="20" r="2.200"></circle><circle cx="21" cy="19.500" r="2.200"></circle><circle cx="13" cy="12.500" r="2.200" fill="currentColor"></circle></svg>Memory</button>
-    <button type="button" data-tab="workspace"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3.500l10 5-10 5-10-5zM3 13l10 5 10-5M3 17.500l10 5 10-5"></path></svg>Workspace</button>
-    <button type="button" data-tab="settings"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 8h11M19 8h4M3 18h4M12 18h11"></path><circle cx="16.500" cy="8" r="2.500"></circle><circle cx="9.500" cy="18" r="2.500"></circle></svg>Settings</button>
+    <button type="button" data-tab="command"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="13" cy="13" rx="11" ry="4.4" transform="rotate(35 13 13)"></ellipse><ellipse cx="13" cy="13" rx="11" ry="4.4" transform="rotate(-35 13 13)"></ellipse><circle cx="13" cy="13" r="2" fill="currentColor"></circle></svg>בית</button>
+    <button type="button" data-tab="conversations"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 9.5h13M3 14h8M23 12v4.5M19.5 10v8.500M3 18.500h11"></path></svg>שיחות</button>
+    <button type="button" data-tab="memory"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M7 7l6 5.500M19.500 6L13 12.500M13 12.500L6 19M13 12.500l7 6"></path><circle cx="6" cy="6" r="2.200"></circle><circle cx="20.500" cy="5.500" r="2.200"></circle><circle cx="5" cy="20" r="2.200"></circle><circle cx="21" cy="19.500" r="2.200"></circle><circle cx="13" cy="12.500" r="2.200" fill="currentColor"></circle></svg>זיכרון</button>
+    <button type="button" data-tab="workspace"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3.500l10 5-10 5-10-5zM3 13l10 5 10-5M3 17.500l10 5 10-5"></path></svg>מחשב</button>
+    <button type="button" data-tab="settings"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 8h11M19 8h4M3 18h4M12 18h11"></path><circle cx="16.500" cy="8" r="2.500"></circle><circle cx="9.500" cy="18" r="2.500"></circle></svg>הגדרות</button>
   </nav>
 </div>
 <script src="mind.js"></script>

@@ -78,6 +78,9 @@ class AIRouter:
 
     def candidates(self, request: ChatRequest) -> tuple[list[tuple[Provider, str]], list[dict[str, Any]]]:
         route = self.routes.get(request.task) or self.routes.get("chat", [])
+        if request.task == "claude_direct":
+            # Never route a named request to a different model service.
+            route = [n for n in route if getattr(self.providers.get(n), "kind", None) == "claude-code"]
         ok: list[tuple[Provider, str]] = []
         skipped: list[dict[str, Any]] = []
         for name in route:
@@ -93,6 +96,12 @@ class AIRouter:
                 skipped.append({"provider": name, "skipped": f"no model for task {request.task}"})
                 continue
             tier, reason = self.tier_of(provider, model)
+            if request.task == "message_intent" and (
+                tier is not CostTier.LOCAL or provider.kind != "ollama" or
+                provider.config.base_url.rstrip("/") != "http://127.0.0.1:11434"
+            ):
+                skipped.append({"provider": name, "skipped": "message classifier requires loopback Ollama"})
+                continue
             if not tier.allowed:
                 skipped.append({"provider": name, "model": model, "skipped": f"cost policy: {reason}"})
                 continue

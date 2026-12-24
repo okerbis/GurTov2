@@ -19,12 +19,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Exact reminder times only if the user allows it in Settings; otherwise alarms are inexact. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
+        <package android:name="com.anthropic.claude" />
+        <intent><action android:name="android.intent.action.SET_TIMER" /></intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -54,6 +57,9 @@
         android:theme="@android:style/Theme.Material.Light.DarkActionBar"
         tools:targetApi="35">
 
+        <activity android:name=".ui.GlassesVideoActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name=".ui.LensLabActivity" android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
@@ -95,6 +101,7 @@
             </intent-filter>
         </service>
 
+        <receiver android:name=".assist.TimerReceiver" android:exported="false" />
         <receiver android:name=".assist.ReminderReceiver" android:exported="false" />
         <receiver android:name=".assist.RescheduleReceiver" android:exported="true">
             <intent-filter>

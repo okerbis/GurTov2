@@ -1,5 +1,24 @@
 # Test report
 
+## 2026-12-24 · JARVIS Daily 0.6.1
+
+* Staging build with jarvisDaily=true, code 10. 168 JVM tests passed, including command parsing,
+  missed approvals, offline send-once, ephemeral follow-up, message restrictions, mixed-language
+  segmentation and Annex B assembly. Verified v2 signature and continuity with Daily 0.5.0,
+  package and launcher, zip alignment, non-debuggable flag, manifest, only the optional Daily
+  listener, matching embedded UI assets, and archive byte equality.
+* The encoder fixture used FFmpeg testsrc2 at 320x240, 10 fps for two seconds with libx264,
+  AUD enabled, two IDRs and B-frames disabled. JARVIS_TEST_AVC pointed at the fixture. The JVM
+  test copied 20 pictures through AvcClip. FFmpeg remuxed the copied stream to MP4 and the SHA-256
+  of the decoded raw frames matched the original. This did not run Android MediaMuxer or MediaStore.
+* 339 Python tests passed. One real Kokoro test was skipped because no model directory was provided.
+  The Claude tests used a fake CLI. Intent decisions used mocks. No live subscription was used.
+* node tools/check_daily_ui.cjs exercised 20 tools, five geometry configurations and the JS bridge
+  with a stub DOM and no GPU. The 25-case field checklist passed its interactive Node smoke test.
+* Staging lint was excluded at invocation time. lint-gradle:31.13.2 is missing from the offline cache.
+  Unverified on actual devices: Samsung UI, Android speech, real notifications, assistant selection,
+  locked-screen microphone, alarms, SPP, media playback, Windows launcher and model quality.
+
 ## 2026-12-24 · JARVIS Daily 0.5.0
 
 * Android staging assembled with `-PjarvisDaily=true`. All 152 JVM tests passed. The 11 new tests

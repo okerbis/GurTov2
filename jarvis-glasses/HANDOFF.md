@@ -1,5 +1,17 @@
 # Handoff
 
+## 2026-12-24 · JARVIS Daily 0.6.1
+
+Use the single Daily 0.6.1 APK, code 10. Keep Full and Lens Lab installed. The optional Daily
+listener supersedes the earlier listener-free trial. It does not use the Full archive or read
+previous alerts. Start with the built-in follow-up demos and manual timer, then connect glasses.
+Test a five-second recording, cancellation, another colour request and return from lock.
+Test real alerts only with the user's own selected names and permission. Check the System TTS
+engine for both languages first. Voice and display name filters are not identity checks.
+The optional Windows archive uses the existing environment. DAILY_CLAUDE.cmd prompts once for
+the current run and restricts Claude Code to approved questions. The old launcher remains usable.
+Read docs/PHONE_ASSISTANT.md before testing. Do not commit identifiers, signing keys or media.
+
 ## 2026-12-24 · JARVIS Daily 0.5.0
 
 Install just Daily for this batch. Package `com.jarvis.glasses.daily` has an eye inside a D.

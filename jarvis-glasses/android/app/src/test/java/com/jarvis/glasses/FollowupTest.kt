@@ -1,0 +1,59 @@
+package com.jarvis.glasses
+
+import com.jarvis.glasses.notify.*
+import com.jarvis.glasses.voice.SpeechRuns
+import org.junit.Assert.*
+import org.junit.Test
+
+class FollowupTest {
+    private val milk = MessageFollowup.describe("תוכל להביא חלב?", "")
+    @Test fun question() {
+        assertTrue(MessageFollowup.isQuestion("על מה זה?"))
+        assertTrue(MessageFollowup.isQuestion("מה היא כתבה"))
+        assertFalse(MessageFollowup.isQuestion("מה היא כתבה ושלח הודעה"))
+        assertEquals("חלב", milk.product)
+        assertNull(milk.hint)
+        assertEquals("לחם", MessageFollowup.describe("תקנה לנו לחם בבקשה","").product)
+        assertEquals("היא שואלת מתי תגיע.", MessageFollowup.describe("מתי תגיע?", "").title)
+    }
+    @Test fun hiddenByDefault() {
+        for (text in listOf("דחוף תביא חלב", "תביא קוד 123456", "ג׳רוויס, תביא חלב", "אל תביא חלב",
+            "תביא חלב והפעל טיימר", "תקנה תרופות", "תביא חלב...", "תביא חלב…", "תביא חלב במחיר 15"))
+            assertEquals(text,MessageFollowup.PRIVATE,MessageFollowup.describe(text,""))
+        assertEquals(MessageFollowup.PRIVATE, MessageFollowup.describe("תביא חלב","אורז, חלב"))
+        assertEquals(MessageFollowup.PRIVATE, MessageFollowup.describe("תביא חלב","",true))
+    }
+    @Test fun indirectNeedsClassification() {
+        val m=MessageFollowup.describe("אם אתה עובר ליד הסופר, נגמר לנו החלב","")
+        assertEquals("חלב",m.product)
+        assertEquals("אם אתה עובר ליד הסופר נגמר לנו מוצר",m.hint)
+        assertEquals(MessageFollowup.PRIVATE.title,m.title)
+        assertEquals(MessageFollowup.PRIVATE, MessageFollowup.describe("אם אתה עובר ליד הסופר, נגמר לנו החלב","סופר"))
+    }
+    @Test fun expiresAndConsumes() {
+        val f = MessageFollowup()
+        f.remember(milk,0L)
+        assertEquals(milk,f.take(89_999))
+        assertNull(f.take(89_999))
+        f.remember(milk,1L)
+        assertNull(f.take(90_001))
+        f.remember(milk,100_000L)
+        f.remember(milk,101_000L)
+        assertEquals(MessageFollowup.PRIVATE,f.take(102_000L))
+    }
+    @Test fun scope() {
+        val raw = RawNotification("mock","com.whatsapp",1,1,title="Person",text="תביא חלב")
+        assertTrue(MessageFollowup.selected(raw,"Person"))
+        assertFalse(MessageFollowup.selected(raw,"Per"))
+        assertFalse(MessageFollowup.selected(raw.copy(groupChat=true),"Person"))
+        assertFalse(MessageFollowup.selected(raw.copy(pkg="example.app"),"Person"))
+        assertFalse(MessageFollowup.selected(raw.copy(messages=listOf(RawMessage(null,"hi",1))),"Person"))
+        assertFalse(MessageFollowup.selected(raw.copy(conversationTitle="family"),"Person"))
+    }
+    @Test fun shortHebrewNames() {
+        assertEquals(listOf("A message from","משפחה,","sir."), SpeechRuns.split("A message from משפחה, sir."))
+        assertEquals(listOf("הודעה בקבוצת","Office 2","היום"), SpeechRuns.split("הודעה בקבוצת Office 2 היום"))
+        assertEquals(listOf("Hi","קן"),SpeechRuns.split("Hiקן"))
+        assertEquals(listOf("מְשׁפָּחָה 2"),SpeechRuns.split("מְשׁפָּחָה 2"))
+    }
+}

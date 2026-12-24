@@ -61,23 +61,25 @@
   function computeGeo() {
     const vw = window.innerWidth || DW, vh = window.innerHeight || 1006, L = U.layout;
     let mode = 'normal';
-    if ((vw < 380 && vh < 700) || vh < 520) mode = 'compact';
-    else if (L.fold === 'half' && L.hingeTop > 200) mode = 'tabletop';
+    if (L.fold === 'half' && L.hingeTop > 200 && vh - L.hingeBottom > 285) mode = 'tabletop';
+    else if (vh * DW / vw < 925 || vh < 700) mode = 'compact';
     const s = mode === 'compact' ? 1 : vw / DW;
     const W = mode === 'compact' ? vw : DW, H = vh / s;
     if (Math.abs(W - (geo ? geo.W : 0)) > 1) U.fullH = 0;
     U.fullH = Math.max(U.fullH, H);
-    const kb = U.typing && U.fullH - H > 120;           // soft keyboard open
+    const kb = U.typing && (mode === 'compact' || U.fullH - H > 120);           // soft keyboard open
     const g = { mode, s, W, H, kb, insetTop: L.insetTop / s, insetBottom: L.insetBottom / s };
     if (mode === 'compact') {
-      Object.assign(g, { cx: W / 2, cy: H * 0.36, scale: Math.min(W, H) * 0.235 / 138, otherY: H * 0.36, otherScale: Math.min(W, H) * 0.235 / 138,
-        panelTop: H * 0.36 + Math.min(W, H) * 0.235 * 1.12, mindH: H, arcShift: 0, rowsTop: 330 });
+      const top = g.insetTop + (H > 520 ? 44 : 4);
+      const radius = Math.max(23, Math.min(W * 0.32, (H - top - g.insetBottom - 254) / 2.35));
+      Object.assign(g, { cx: W / 2, cy: top + radius * 1.12, scale: radius / 138, otherY: top + 36, otherScale: 0.2,
+        panelTop: top + radius * 2.32, mindH: H, arcShift: 0, rowsTop: g.insetTop + 112 });
     } else if (mode === 'tabletop') {
       const top = L.hingeTop / s, bottom = L.hingeBottom / s, sc = Math.max(0.35, Math.min(0.85, (top - 120) / (2 * 138 * 1.1)));
       Object.assign(g, { cx: W / 2, cy: Math.max(80, top / 2 + 18), scale: sc, otherY: Math.max(80, top / 2 + 18), otherScale: sc * 0.62,
         panelTop: bottom + 14, mindH: Math.min(H, top + 20), arcShift: bottom + 56 - 330, rowsTop: bottom + 56, hinge: [top, bottom] });
     } else {
-      const panelTop = Math.max(520, Math.min(626, H - 380));
+      const panelTop = Math.max(604, Math.min(626, H - 320));
       Object.assign(g, { cx: 206, cy: 342, scale: 1, otherY: 160, otherScale: 0.46, panelTop, mindH: Math.min(H, 640), arcShift: 0, rowsTop: 330 });
     }
     return g;
@@ -92,19 +94,22 @@
     gl.style.width = g.W + 'px'; gl.style.height = g.mindH + 'px';
     cv.style.width = g.W + 'px'; cv.style.height = g.H + 'px';
     $('top').style.top = Math.max(44, g.insetTop + 10) + 'px';
-    const nav = $('nav'), navExtra = Math.max(0, g.insetBottom - 22);
-    nav.style.height = (90 + navExtra) + 'px'; nav.style.paddingBottom = navExtra + 'px';
-    nav.hidden = g.kb;
+    const nav = $('nav'), compact = g.mode === 'compact';
+    const navH = (compact ? 58 : 68) + Math.max(compact ? 4 : 20, g.insetBottom);
+    nav.style.height = navH + 'px'; nav.hidden = g.kb;
+    document.body.classList.toggle('small', g.H <= 520);
+    document.body.classList.toggle('typing', U.typing);
+    if (compact) $('top').style.top = (g.insetTop + 10) + 'px';
     const panel = $('panel');
-    panel.style.top = (g.kb ? Math.max(g.insetTop + 60, g.H - 250) : g.panelTop) + 'px';
-    panel.style.bottom = (g.kb ? 8 : g.mode === 'compact' ? 10 : 96 + navExtra) + 'px';
-    if (g.mode === 'tabletop' || g.mode === 'normal') {
-      $('back').style.top = (g.mode === 'tabletop' ? g.rowsTop - 112 : 214) + 'px';
-      $('title').style.top = (g.mode === 'tabletop' ? g.rowsTop - 64 : 266) + 'px';
-      $('pageNote').style.top = (g.mode === 'tabletop' ? g.rowsTop - 26 : 306) + 'px';
-      $('rows').style.top = g.rowsTop + 'px';
-      $('rows').style.bottom = (96 + navExtra) + 'px';
-    }
+    panel.style.top = (g.kb ? Math.max(g.insetTop + 6, g.H - 225) : g.panelTop) + 'px';
+    panel.style.bottom = (g.kb ? 8 : navH + 5) + 'px';
+    const flex = g.mode === 'tabletop';
+    $('back').style.top = (compact ? g.insetTop + 6 : flex ? g.rowsTop - 112 : 214) + 'px';
+    $('title').style.top = (compact ? g.insetTop + 14 : flex ? g.rowsTop - 64 : 266) + 'px';
+    $('pageNote').style.top = (compact ? g.insetTop + 60 : flex ? g.rowsTop - 26 : 306) + 'px';
+    $('categories').style.top = (g.rowsTop - 52) + 'px';
+    $('rows').style.top = g.rowsTop + 'px';
+    $('rows').style.bottom = (navH + 6) + 'px';
     if (eng) eng.resize();
     placeCore(); layoutRows();
   }
@@ -129,7 +134,8 @@
     const h = home(), d = (h ? 230 * geo.scale : 112 * geo.otherScale / 0.46), y = h ? geo.cy : geo.otherY;
     const c = $('core');
     c.style.left = (geo.cx - d / 2) + 'px'; c.style.top = (y - d / 2) + 'px'; c.style.width = d + 'px'; c.style.height = d + 'px';
-    c.setAttribute('aria-label', S.phase === 'idle' || S.phase === 'notice' || S.phase === 'success' || S.phase === 'error' ? 'Speak to JARVIS' : 'Stop');
+    c.hidden = !h && geo.mode === 'compact';
+    c.setAttribute('aria-label', S.phase === 'idle' || S.phase === 'notice' || S.phase === 'success' || S.phase === 'error' ? 'לחץ כדי לדבר' : 'עצירה');
   }
 
   function renderLabels() {
@@ -139,7 +145,7 @@
       if (!L) { el.b.hidden = true; return; }
       el.b.hidden = false;
       const hot = S.target === slot.id;
-      el.n.textContent = L.name || ''; el.m.textContent = L.meta || '';
+      el.n.textContent = ui(L.name || ''); el.m.textContent = ui(L.meta || '');
       el.b.style.color = hot ? '#ffffff' : '#d3ecfb';
       el.m.style.color = hot ? '#8fecff' : (L.attention ? '#ffcf9f' : '#9cbdd6');
       el.b.style.opacity = busy && !hot ? 0.62 : 1;
@@ -147,12 +153,44 @@
     });
   }
 
+  const hebrew = {
+    'Standing by': 'מוכן', 'Touch the core to speak': 'לחץ במרכז כדי לדבר',
+    'Listening': 'מקשיב', 'Touch again to stop': 'לחץ שוב לעצירה',
+    'Speaking': 'מדבר', 'Touch to interrupt': 'לחץ לעצירה', 'Thinking': 'חושב',
+    'Done': 'בוצע', 'Problem': 'שגיאה', 'Working on it': 'מבצע', 'New message': 'הודעה חדשה',
+    'Desktop': 'מחשב', 'Glasses': 'משקפיים', 'Vision': 'מצלמה', 'Calendar': 'יומן',
+    'Memory': 'זיכרון', 'Reminders': 'תזכורות', 'Displays': 'מסכים', 'Notifications': 'התראות',
+    'Access needed': 'נדרשת הרשאה', 'None set': 'אין תזכורות', 'PC offline': 'המחשב מנותק',
+    'Glasses camera': 'משקפיים', 'Phone camera': 'טלפון', 'Offline': 'מנותק', 'Connected': 'מחובר',
+    'Not connected': 'לא מחובר', 'Needs your approval': 'נדרש אישור', 'Cancelled': 'בוטל', 'Nothing was done': 'הפעולה לא בוצעה', 'Not paired': 'לא מצומד', 'Unavailable in Test': 'בגרסת Full בלבד',
+    'I didn’t catch that': 'נסה שוב', 'Settings': 'הגדרות', 'Workspace': 'מחשב וכלים', 'Conversations': 'שיחות'
+  };
+  const ui = (s) => Object.prototype.hasOwnProperty.call(hebrew, s) ? hebrew[s] : s;
+  let timerUntil = 0, timerTick;
+  function countdown() {
+    clearTimeout(timerTick);
+    const n = Math.max(0, Math.ceil((timerUntil - performance.now()) / 1000));
+    const button = $('timerBtn');
+    const digits = (v) => String(v).padStart(2,'0');
+    const clock = (n >= 3600 ? digits(Math.floor(n / 3600)) + ':' : '') + digits(Math.floor(n/60)%60) + ':' + digits(n%60);
+    button.textContent = n ? clock : 'טיימר';
+    button.setAttribute('aria-label', n ? 'הזמן שנותר בטיימר ' + clock : 'טיימר');
+    button.classList.toggle('running', n > 0);
+    if (n && !U.paused) timerTick = setTimeout(countdown, 500);
+  }
+  $('dailyBtn').addEventListener('click', () => post({type:'tab',tab:'daily'}));
+  $('videoBtn').addEventListener('click', () => post({type:'action',id:'daily.video'}));
+  $('timerBtn').addEventListener('click', () => post({type:'action',id:'timer.open'}));
+  $('claudeBtn').addEventListener('click', () => post({type:'action',id:'claude.menu'}));
   function renderPanel() {
     const st = STATUS[S.phase] || STATUS.idle;
     const status = $('status');
-    status.textContent = S.status || st[0];
+    status.textContent = ui(S.status || st[0]);
+    const confirming = (S.actions || []).some(a => a.id === 'confirm.yes');
+    $('quick').hidden = confirming || U.typing || ['thinking','executing','listening'].includes(S.phase);
+    $('typeBtn').hidden = confirming;
     status.classList.toggle('warn', S.phase === 'error' || !!S.warn);
-    $('hint').textContent = S.hint != null && S.hint !== '' ? S.hint : st[1];
+    $('hint').textContent = ui(S.hint != null && S.hint !== '' ? S.hint : st[1]);
     const askEl = $('askText');
     askEl.textContent = S.ask || '';
     askEl.classList.toggle('live', S.phase === 'listening' || !!S.askLive);
@@ -195,17 +233,41 @@
 
   // ------------------------------------------------------------------------------------------- list pages
   let rowMarks = [];          // {y, hot} in stage units, consumed by the orbit drawing
+  const groups = [
+    ['הכול', null], ['משקפיים', ['lensConnect','daily.video','daily.battery','daily.colour','daily.sample','daily.compare','daily.photo','daily.scan']],
+    ['קניות', ['shopping','daily.scan','daily.phone','daily.price','daily.products']],
+    ['זיכרון', ['daily.journal','daily.note','daily.photo']], ['תסריט', ['daily.edit','daily.first','daily.again']],
+    ['טלפון', ['daily.follow','timer.open','claude.menu']]
+  ];
+  let category = 0;
+  function renderCategories() {
+    const bar = $('categories');
+    if (!bar.children.length) groups.forEach(([title], i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = title;
+      b.addEventListener('click', () => { category = i; $('rows').scrollTop = 0; renderPage(); });
+      bar.appendChild(b);
+    });
+    Array.from(bar.children).forEach((b,i) => b.setAttribute('aria-pressed', i === category ? 'true' : 'false'));
+  }
   function renderPage() {
     const p = S.page, h = home();
     $('labels').hidden = !h || (geo && geo.mode !== 'normal');
-    $('panel').hidden = !h && !(geo && geo.mode === 'compact');
+    $('panel').hidden = !h;
+    document.body.classList.toggle('subpage', !h);
+    const daily = !h && p && p.id === 'daily';
+    document.body.classList.toggle('daily', !!daily);
+    $('categories').hidden = !daily;
+    if (!daily) category = 0;
+    if (daily) renderCategories();
     $('page').hidden = h || !p;
     document.querySelectorAll('#nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === (p && p.tabOf || S.tab) ? 'page' : 'false'));
     if (h || !p) { rowMarks = []; return; }
-    $('title').textContent = p.title || '';
+    $('title').textContent = ui(p.title || '');
+    if (geo) $('title').style.top = (geo.mode === 'compact' ? geo.insetTop + 14 : daily ? geo.rowsTop - 110 : geo.rowsTop - 64) + 'px';
     $('back').hidden = !p.back;
     $('pageNote').textContent = p.note || '';
-    $('pageNote').hidden = !p.note;
+    $('pageNote').hidden = daily || !p.note;
     const rows = $('rows');
     const keepScroll = rows.dataset.page === p.id ? rows.scrollTop : 0;
     rows.dataset.page = p.id || '';
@@ -215,6 +277,7 @@
       rows.appendChild(e);
     }
     (p.rows || []).forEach((r, i) => {
+      if (daily && category && !groups[category][1].includes(r.id)) return;
       const wrap = document.createElement('div');
       const isSw = r.kind === 'switch', open = U.open === i && !isSw && !!(r.detail || (r.acts && r.acts.length));
       wrap.className = 'row' + (isSw ? ' sw' : '') + (isSw && r.on ? ' on' : '') + (open ? ' open' : '');
@@ -257,7 +320,7 @@
 
   function layoutRows() {
     const rows = $('rows');
-    if (!geo || rows.offsetParent === null) { rowMarks = []; return; }
+    if (!geo || rows.offsetParent === null || geo.mode === 'compact' || S.tab === 'daily') { rowMarks = []; return; }
     const top = geo.rowsTop, marks = [], st = rows.scrollTop, p = S.page;
     Array.from(rows.children).forEach((el, i) => {
       if (!el.classList.contains('row')) return;
@@ -281,6 +344,7 @@
     $('askForm').hidden = !on;
     $('typeBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on) setTimeout(() => $('ask').focus(), 30); else $('ask').blur();
+    applyGeo(); renderPanel();
     post({ type: 'typing', on });
   }
   $('askForm').addEventListener('submit', (e) => {
@@ -295,7 +359,7 @@
   document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('click', () => {
     U.open = -1; if (U.typing) setTyping(false); post({ type: 'tab', tab: b.dataset.tab });
   }));
-  window.addEventListener('resize', () => applyGeo());
+  window.addEventListener('resize', () => { applyGeo(); renderPage(); });
 
   // --------------------------------------------------------------------------------------------- engine
   class Engine {
@@ -535,6 +599,7 @@
       if ('phase' in next && next.phase !== S.phase) idleSince = performance.now();
       if ('phase' in next && next.phase !== S.phase) { if (!('status' in next)) next.status = ''; if (!('hint' in next)) next.hint = ''; }
       S = Object.assign({}, S, next);
+      if ('timerMs' in next) { timerUntil = performance.now() + Math.max(0,Number(next.timerMs) || 0); countdown(); }
       if (!S.labels) S.labels = {};
       if (tabChanged || pageIdChanged) U.open = -1;
       renderLabels(); renderPanel();
@@ -547,15 +612,15 @@
     /** The TTS engine reached word n (1-based) of the current reply. */
     reveal(n) { U.driven = true; if (U.revealed >= 0) { U.revealed = Math.max(U.revealed, n | 0); renderReply(); } },
     /** Stop all animation while the app is in the background. */
-    pause(on) { U.paused = !!on; run(); },
+    pause(on) { U.paused = !!on; countdown(); run(); },
     /** Window geometry from the app: fold state, hinge band and system-bar insets in CSS px. */
     layout(json) { U.layout = Object.assign(U.layout, typeof json === 'string' ? JSON.parse(json) : json); applyGeo(); renderPage(); },
     /** Close the keyboard input (e.g. after the app consumed it). */
     closeTyping() { if (U.typing) setTyping(false); }
   };
 
-  $('date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  setInterval(() => { $('date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }, 60000);
+  $('date').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+  setInterval(() => { $('date').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }); }, 60000);
   applyGeo();
   eng = new Engine();
   renderLabels(); renderPanel(); renderPage();

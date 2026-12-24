@@ -141,22 +141,35 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     }
 
     /** True when an installed voice can read [text] (Hebrew text needs the Hebrew voice, other text English). */
-    fun canSpeak(text: String): Boolean = tts != null && if (isHebrew(text)) ttsReady else englishReady
+    fun canSpeak(text: String): Boolean = tts != null && text.isNotBlank() &&
+        SpeechRuns.split(text).all { if (isHebrew(it)) ttsReady else englishReady }
 
-    /** Returns false when nothing will be spoken (no engine or no voice for the text's language). */
+    private fun selectVoice(t: TextToSpeech, run: String): Boolean {
+        if (isHebrew(run)) return t.setLanguage(hebrew) >= TextToSpeech.LANG_AVAILABLE
+        if (englishVoice != null && t.setVoice(englishVoice) == TextToSpeech.SUCCESS) return true
+        return t.setLanguage(british) >= TextToSpeech.LANG_AVAILABLE
+    }
+
+    /** Mixed speech stays on the phone. Pick the voice at synthesis time, including delayed SCO files. */
     fun speak(text: String): Boolean {
-        if (text.isBlank()) return false
         val t = tts ?: return false
         if (!canSpeak(text)) return false
         if (listening) cancel()
-        if (isHebrew(text)) t.setLanguage(hebrew)
-        else if (englishVoice == null || t.setVoice(englishVoice) != TextToSpeech.SUCCESS) t.setLanguage(british)
-        if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) { speakThroughHeadset(text); return true }
-        speaking++
-        val id = "u${System.nanoTime()}"
-        synchronized(texts) { texts[id] = text }
-        t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), id)
-        return true
+        val runs = SpeechRuns.split(text)
+        if (useBluetoothHeadset && Build.VERSION.SDK_INT >= 31) {
+            runs.forEach { speakThroughHeadset(it) }
+            return true
+        }
+        var accepted = false
+        for (run in runs) {
+            if (!selectVoice(t,run)) continue
+            val id = "u${System.nanoTime()}"
+            synchronized(texts) { texts[id] = run }
+            speaking++
+            if (t.speak(run, TextToSpeech.QUEUE_ADD, Bundle(), id) == TextToSpeech.SUCCESS) accepted = true
+            else { speaking--; synchronized(texts) { texts.remove(id) } }
+        }
+        return accepted
     }
 
     /** Stop speaking now and drop anything queued. */
@@ -199,7 +212,9 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         val chunk = fileQueue.removeFirstOrNull()
         if (chunk == null) { fileActive = false; speechFinished(); return }
         val f = java.io.File(context.cacheDir, "tts-${System.nanoTime()}.wav")
-        val r = tts?.synthesizeToFile(chunk, Bundle(), f, "file:${f.absolutePath}") ?: TextToSpeech.ERROR
+        val engine = tts
+        val r = if (engine != null && selectVoice(engine,chunk))
+            engine.synthesizeToFile(chunk, Bundle(), f, "file:${f.absolutePath}") else TextToSpeech.ERROR
         if (r != TextToSpeech.SUCCESS) { f.delete(); nextFileChunk() }
     }
 
@@ -351,11 +366,7 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
 
     companion object {
         private val WAKE_TOKEN = Any()
-        private val HEBREW_LETTER = Regex("[\\u0590-\\u05FF]")
-        private val LATIN_LETTER = Regex("[A-Za-z]")
-
-        /** Mostly Hebrew letters → Hebrew voice; otherwise English. */
-        fun isHebrew(text: String): Boolean = HEBREW_LETTER.findAll(text).count() >= LATIN_LETTER.findAll(text).count().coerceAtLeast(1)
+        fun isHebrew(text: String) = Hebrew.isHebrew(text)
 
         /** 1-based index of the word that starts at or contains [offset]. */
         fun wordIndexAt(text: String, offset: Int): Int {

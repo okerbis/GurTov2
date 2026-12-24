@@ -26,11 +26,66 @@ def _cfg(args):
                        Path(args.data_dir) if args.data_dir else None)
 
 
+def _question_mode(ai, answer: str):
+    """Session-only opt-in. Restrict every Claude Code route to explicit, confirmed questions."""
+    from copy import deepcopy
+    from .config import default_ai_config
+
+    if answer.strip() != "YES":
+        return None
+    ai = deepcopy(ai)
+    configured = [pc for pc in ai.providers if pc.kind == "claude-code"]
+    if not configured:
+        configured = [pc for pc in default_ai_config().providers if pc.kind == "claude-code"]
+        if any(pc.name == configured[0].name for pc in ai.providers):
+            raise ValueError("Provider name conflict. Check jarvis.toml.")
+        ai.providers.append(configured[0])
+    if len(configured) != 1:
+        raise ValueError("Select one Claude Code provider in jarvis.toml first.")
+    pc = configured[0]
+    pc.enabled = True
+    pc.subscription_attested = True
+    pc.allow_personal_data = False
+    # Preserve all other settings, including configured model, limits and cost restrictions.
+    ai.routes = {task: [n for n in names if n != pc.name] for task, names in ai.routes.items()}
+    ai.routes["claude_direct"] = [pc.name]
+    return ai
+
+
 def cmd_serve(args) -> int:  # pragma: no cover - long running
     from .runtime import build_runtime, serve
     from .security.pairing import render_qr_ascii
 
-    rt = build_runtime(_cfg(args))
+    cfg = _cfg(args)
+    if args.claude_questions:
+        print("Claude questions for this server session only. No API keys. Uses your Claude plan quota.")
+        print("Confirm only if Claude Code is signed in with your own subscription,")
+        print("extra usage is OFF and you want to allow individually approved questions.")
+        try:
+            ai = _question_mode(cfg.ai, input("Type YES to confirm or press Enter to exit: "))
+        except (EOFError, ValueError) as exc:
+            print("Question mode unavailable.", exc)
+            return 2
+        if ai is None:
+            print("Cancelled. No settings changed.")
+            return 2
+        cfg.ai = ai
+    rt = build_runtime(cfg)
+    if args.claude_questions:
+        import tempfile
+        from .errors import JarvisError
+        provider = rt.agent.router.providers[cfg.ai.routes["claude_direct"][0]]
+        model = provider.model_for("claude_direct")
+        if not model or not rt.agent.router.tier_of(provider, model)[0].allowed:
+            print("Claude Code blocked by the cost policy.")
+            return 2
+        try:
+            with tempfile.TemporaryDirectory(prefix="jarvis-auth-") as wd:
+                asyncio.run(provider.check_auth(provider.executable(), wd))
+        except (JarvisError, OSError) as exc:
+            print("Claude Code subscription sign-in check failed.", exc)
+            return 2
+        print("Claude Code sign-in checked. Each question still needs approval on your phone.")
     if args.pair or not rt.registry.devices():
         code, payload = rt.new_pairing_payload()
         print(render_qr_ascii(payload))
@@ -170,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("serve")
     p.add_argument("--pair", action="store_true", help="print a pairing QR code at start-up")
+    p.add_argument("--claude-questions", action="store_true", help="prompt for subscription-only Claude questions this run")
     p.set_defaults(func=cmd_serve)
     sub.add_parser("pair").set_defaults(func=cmd_pair)
     p = sub.add_parser("devices")

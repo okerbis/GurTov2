@@ -93,6 +93,13 @@ class JarvisConnection(
         return id
     }
 
+    /** Explicit external questions are never queued or retried after a disconnect. */
+    fun sendOnce(msg: JSONObject): String? = synchronized(lock) {
+        val id = msg.optString("id").ifEmpty { com.jarvis.glasses.protocol.Messages.newId().also { msg.put("id", it) } }
+        val text = msg.toString()
+        if (state == LinkState.CONNECTED && text.length <= MAX_MESSAGE_CHARS && ws?.send(text) == true) id else null
+    }
+
     /** Drop the current socket as if the network failed (used by tests and the "reconnect" button). */
     fun dropConnection() = synchronized(lock) { ws?.cancel() }
 
