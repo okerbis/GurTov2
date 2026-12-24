@@ -230,22 +230,28 @@ class JarvisServer:
 
     async def _process(self, conn: Connection, session: Session, msg: dict, msg_id: str) -> None:
         try:
-            result = await self.agent.handle(session, msg)
-        except Exception as exc:  # last-resort guard: report, never crash the connection
-            log.exception("unhandled error")
-            text = ("Something went wrong inside the PC agent, sir." if is_english(session.reply_lang
-                                                                                  or self.agent.reply_language)
-                    else "אירעה שגיאה פנימית במחשב.")
-            result = {"type": "error", "error": {"code": "INTERNAL", "message": type(exc).__name__,
-                                                 "message_he": "אירעה שגיאה פנימית במחשב.", "message_en": text,
-                                                 "retryable": True}, "speech": text}
-        if result is None:
-            result = {"type": "ack"}
-        result = {"v": 1, **result, "in_reply_to": msg_id}
-        if msg_id:
-            conn.cache.in_progress.discard(msg_id)
-            conn.cache.put(msg_id, result)
-        await conn.send(result)
+            try:
+                result = await self.agent.handle(session, msg)
+            except Exception as exc:  # last-resort guard: report, never crash the connection
+                log.exception("unhandled error")
+                text = ("Something went wrong inside the PC agent, sir." if is_english(session.reply_lang
+                                                                                      or self.agent.reply_language)
+                        else "אירעה שגיאה פנימית במחשב.")
+                result = {"type": "error", "error": {"code": "INTERNAL", "message": type(exc).__name__,
+                                                     "message_he": "אירעה שגיאה פנימית במחשב.", "message_en": text,
+                                                     "retryable": True}, "speech": text}
+            if result is None:
+                result = {"type": "ack"}
+            result = {"v": 1, **result, "in_reply_to": msg_id}
+            if msg_id:
+                conn.cache.put(msg_id, result)
+            await conn.send(result)
+        finally:
+            # Always release the in-flight marker, even if this task is cancelled (connection teardown,
+            # shutdown): otherwise the id stays pinned on the persistent per-device Connection and a later
+            # resend of it after reconnect is silently dropped and never answered.
+            if msg_id:
+                conn.cache.in_progress.discard(msg_id)
 
     # -- OpenAI-compatible bridge (e.g. CyanBridge "Local Agent" endpoint) -----------------------------
     async def openai_models(self, request: web.Request) -> web.Response:

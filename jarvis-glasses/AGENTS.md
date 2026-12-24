@@ -47,3 +47,10 @@ JARVIS_PYTHON=$(which python) ./gradlew :app:testDebugUnitTest   # includes the 
   glasses name classification (`glasses/identify.py` ↔ `Hal.kt`). Change Python, regenerate, make Kotlin pass.
 * LensMoo codec: `jarvis/glasses/lensmoo.py` ↔ `LensMooProtocol.kt` / `LensMooSession.kt`; both pinned by the
   PR #32 golden vectors (CRC `0x29b1`, crypt vector).
+
+## Reusable skills (Claude Code & Codex)
+* `skills/` holds tool-agnostic `SKILL.md` playbooks: agent behaviour testing, security auditing, architecture
+  review, regression testing, task planning/execution. Consult the relevant one before that kind of work; see
+  `skills/README.md`. They describe *how to work* and never widen the capability/confirmation gates above.
+* Independent audit deliverables (branch `claude/jarvis-agent-audit`): `AUDIT_REPORT.md`, `AGENT_ARCHITECTURE.md`,
+  `QA_TEST_RESULTS.md`, `OSS_RESEARCH.md`, `FEATURE_ROADMAP.md`.
