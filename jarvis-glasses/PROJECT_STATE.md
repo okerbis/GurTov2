@@ -1,5 +1,13 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-24 · Lens Lab 0.6.0
+
+Field observation on 05: user reports seeing the image after the one-frame test.
+Standalone 06 adds an opt-in 30-second display experiment (up to eight samples per second), a separate
+counter while the lab has window focus, last-frame hold, zoom/pan and local spot colour. The counter
+measures changes in the crop, not native camera FPS. No video recording, image uploads, new permissions,
+changes to Full pairing or hardware capability promotion. Physical verification pending.
+
 ## 2026-12-23 · Lens Lab 0.5.0 · implemented, hardware unverified
 
 * Standalone lab only: Android 14+ optional user-approved one-frame preview crop from the official app.

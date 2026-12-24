@@ -21,7 +21,7 @@ import com.jarvis.glasses.glasses.MediaKeys
 import com.jarvis.glasses.glasses.TapGrouper
 
 /**
- * Lens Lab 05: holds the media-button claim for a limited time so taps can be tested with the screen off, locked
+ * Lens Lab 06: holds the media-button claim for a limited time so taps can be tested with the screen off, locked
  * or another app in front. Visible notification with Stop; ends by itself. If the user picked a talk gesture,
  * it answers "Yes, sir?" with the phone's local English voice to measure gesture-to-voice latency. No microphone,
  * no network, no PC.
@@ -113,7 +113,7 @@ class LensGestureService : Service() {
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("JARVIS Lens Lab 05")
+            .setContentTitle("JARVIS Lens Lab 06")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

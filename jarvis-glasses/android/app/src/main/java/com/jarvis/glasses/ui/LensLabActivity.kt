@@ -63,11 +63,11 @@ class LensLabActivity : Activity() {
             setPadding(dp(22), dp(20), dp(22), dp(36))
         }
         page.addView(panel); root.addView(page); setContentView(root)
-        label("JARVIS   /   LENS LAB     05", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     06", 14f, blue).gravity = Gravity.END
         label("בדיקת המשקפיים", 28f, Color.WHITE)
         val preview = android.content.Intent().setClassName(this, "com.jarvis.glasses.ui.LensFrameActivity")
         if (packageManager.queryIntentActivities(preview, 0).isNotEmpty()) {
-            action("תמונה מהחלונית של LensMoo", true) { startActivity(preview) }
+            action("הגדלה וזיהוי צבעים מ־LensMoo", true) { startActivity(preview) }
             label("בדיקה מקומית עם LensMoo פתוחה. אין צורך במזהה או בחיבור ישיר.", 15f, Color.LTGRAY)
         }
         val gestures = android.content.Intent(this, LensGestureActivity::class.java)

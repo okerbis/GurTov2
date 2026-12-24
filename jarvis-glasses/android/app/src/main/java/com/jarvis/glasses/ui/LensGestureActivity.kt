@@ -21,7 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Lens Lab 05 · glasses gestures. 1) Which key each gesture sends, 2) whether taps arrive with the screen locked or
+ * Lens Lab 06 · glasses gestures. 1) Which key each gesture sends, 2) whether taps arrive with the screen locked or
  * the lab in the background, 3) who keeps the keys when music plays, 4) gesture → spoken answer latency,
  * 5) long press → Bluetooth voice command. Only key codes and times are shown; nothing leaves the phone.
  */
@@ -70,7 +70,7 @@ class LensGestureActivity : Activity() {
         panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(36)) }
         page.addView(panel); setContentView(page)
 
-        label("JARVIS   /   LENS LAB     05", 14f, blue).gravity = Gravity.END
+        label("JARVIS   /   LENS LAB     06", 14f, blue).gravity = Gravity.END
         label("מחוות המשקפיים", 26f, Color.WHITE)
         label("בזמן הבדיקה המעבדה מקבלת את מקשי המדיה של הטלפון. הפעלת מוזיקה באפליקציה אחרת מחזירה אליה את המקשים. " +
             "אין מיקרופון, אין רשת ואין שינוי במשקפיים. הבדיקה נעצרת לבד.")
@@ -105,7 +105,7 @@ class LensGestureActivity : Activity() {
 
         label("5 · לחיצה ארוכה ← פקודה קולית", 20f, blue)
         label("חלק מהאוזניות שולחות בלחיצה ארוכה בקשת זיהוי קולי. אנדרואיד עשוי לשאול איזו אפליקציה תטפל בה: " +
-            "בחר JARVIS Lens Lab 05 ‹רק הפעם›. אם נפתח Google או Bixby, הבקשה לא הגיעה למעבדה.")
+            "בחר JARVIS Lens Lab 06 ‹רק הפעם›. אם נפתח Google או Bixby, הבקשה לא הגיעה למעבדה.")
 
         action("עצירה וסיום") { LensGestureService.stop(this); wizard = null; render() }
     }

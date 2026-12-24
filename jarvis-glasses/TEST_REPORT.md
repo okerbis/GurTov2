@@ -1,5 +1,16 @@
 # Test report
 
+## 2026-12-24 · Lens Lab 06
+
+* Staging assembly passed. 132 Android JVM tests passed with zero failures or skips. Five new tests
+  exercise the content-change counter, focus transitions, tap coordinates, letterboxing and pan limits.
+* Standalone Lab 06 built, signed and verified (v3 signature, alignment, manifest, numbered resource,
+  DEX classes and ZIP equality). Package `com.jarvis.glasses.lenslab06`. Same permissions as Lab 05.
+  APK SHA-256 `55778f34efcfc937d5d23222100947f4729bd4f9f61b2f1e62613f79560f0092`.
+* User reported seeing a picture in Lab 05. No Lab 06 device test yet. App sharing continuity, timing,
+  touch and speech output require a real phone. A change count alone cannot confirm camera motion.
+  No direct camera, owner credential or pairing test. No server changes.
+
 ## 2026-12-23 · Lens Lab 05
 
 * Android staging built. 127 JVM tests passed, 0 skipped, including 2 Python contracts and 24 glasses

@@ -1,5 +1,23 @@
 # Handoff
 
+## 2026-12-24 · Lens Lab 06
+
+Field update: the user saw a picture in Lab 05. This is evidence for a shared preview still.
+There is no new evidence for a direct session, account authorization, stream continuity or the camera resolution.
+
+* Keep Full and LensMoo installed. A separate Lab 06 package and numbered launcher icon distinguish
+  it from the older labs. Each package has independent preferences. Keep Lab 05 until the new one works.
+* Optional 30-second motion test. Hold the phone upright, choose the LensMoo app only in the Android
+  picker, keep the preview visible for 5 seconds, switch back to the lab, then wave a hand across the
+  glasses' field of view. Ask if the hand appeared after switching and for the in-lab changes count.
+  No screenshot, identifiers or credentials needed. Repeated frames, black frames, UI transitions and
+  a static scene make the count inconclusive. Prefer the user's own observation of deliberate movement.
+* Tap the tile to stop projection and check that spot. The zoom button cycles 1×, 2×, 3×. Drag to pan.
+  A local English phone voice, if present, announces the result. No PC connection. The single-frame
+  option retains the Lab 05 timing. Recheck with the same target if the motion test looks stale.
+* The independent Bluetooth path is unchanged. Only a confirmed, legitimately provisioned ID may
+  be checked locally. Ask solely for accepted/rejected/unknown. Never ask the user for logs or the ID.
+
 ## 2026-12-23 · Lens Lab 05 · next field check
 
 Start with standalone 0.5.0. Leave Full and the existing phone/PC pairing alone. No identifier needed.

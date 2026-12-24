@@ -28,12 +28,13 @@
 | U-23 | Install **JARVIS Lens Lab 05** (`JARVIS-Lens-Lab-0.5.0.apk`) and open "מחוות". Pause music, run the mapping wizard, then the locked-screen test, the music hand-back and the voice reply. Copy the report (key names/times only) and share it | gesture mapping + routing |
 | U-24 | Only with a verified matching signing key, update to **JARVIS Full 0.3.1**. Keep the working install otherwise. Settings → "Glasses tap talks to JARVIS" → teach the gesture. It is off until you turn it on | opt-in glasses talk |
 | U-25 | Only use an already confirmed, officially provided account ID locally. Skip if unavailable. Never ask for the value, logs or screenshots. | optional direct SPP |
-| U-26 | Lens Lab 05, Android 14+ with single-app sharing. Share only the official preview, wait 12 seconds, return and describe the crop. | one-frame test |
+| U-26 | Lab 05 user reported an image after the one-frame test. | field report |
+| U-27 | Lab 06, share only LensMoo, return to the lab and move a familiar object. Report visible motion and the in-lab count. Tap to inspect a colour. | shared preview continuity |
 
 ## Agent backlog (priority order)
 0. Triage the Lens Lab 05 gesture report (U-23) and the opt-in talk run (U-24): confirm the learned gesture starts a
    voice command with the screen off, and that a music app cleanly takes the keys back. Promote verified items.
-   Triage the single-frame crop (U-26) separately. Voice via HFP/SCO
+   Triage the motion test (U-27) separately. Voice via HFP/SCO
    (backlog 3) is not owner-gated and can go first. Do not port `p3-companion` (no LICENSE); `beneduzi` is MIT.
 1. Triage the phone and PC runs of 0.3.0 (U-18…U-22), then promote verified items in PROJECT_STATE.md.
    Follow-ups: English prompts in the hardware check (`core/HardwareValidation.kt`) · notification context for AI

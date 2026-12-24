@@ -9,7 +9,7 @@ import com.jarvis.glasses.glasses.Gesture
 import com.jarvis.glasses.glasses.KeyHit
 
 /**
- * Lens Lab 05 state shared by the gesture screen, its foreground service and the voice-command catcher. In memory
+ * Lens Lab 06 state shared by the gesture screen, its foreground service and the voice-command catcher. In memory
  * only: key codes, times and screen state, nothing that identifies the glasses or the user.
  */
 object LensGestureHub {
