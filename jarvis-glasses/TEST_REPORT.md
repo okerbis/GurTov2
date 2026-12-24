@@ -1,5 +1,21 @@
 # Test report
 
+## 2026-12-24 · JARVIS Daily 0.5.0
+
+* Android staging assembled with `-PjarvisDaily=true`. All 152 JVM tests passed. The 11 new tests
+  cover Hebrew commands and exclusions, parking levels, note and photo metadata, cue position,
+  EAN-8/EAN-13/UPC-A on synthetic labels, product confirmation, price normalization, YUV crops
+  and relative brightness. The PC suite had 324 passes and one skip.
+* Android Lint could not run. The offline build cache lacks `lint-gradle:31.13.2`. This build used
+  `-x :app:lintVitalStaging` for that invocation only. No lint policy change was committed.
+* Verified the v2 APK signature, 4-byte alignment, Daily package and launcher, no debug flag,
+  app-specific FileProvider, phone scanning activity, no notification listener or location permission,
+  compiled feature classes and identical APK inside the fallback ZIP.
+  SHA-256 `b5c63a2cd42de483fa9380fd4c490077f37a17e01404da0deef48f0aa95df01c`.
+* The separate HTML field checklist passed a script-level test of counters, notes and report generation.
+  No real phone or glasses attached. Physical camera focus, decoder output, Bluetooth audio, repeat
+  sampling, lock-screen behaviour, state persistence and the manual UI flow need field checks.
+
 ## 2026-12-24 · JARVIS Vision 0.4.0
 
 * Staging with `-PjarvisVision=true` assembled. 141 Android JVM tests passed, zero skips or failures.

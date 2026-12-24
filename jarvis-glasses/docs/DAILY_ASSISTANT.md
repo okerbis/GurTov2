@@ -1,5 +1,32 @@
 # Everyday assistant scenarios
 
+## 2026-12-24 · JARVIS Daily 0.5.0
+
+Open Workspace / Daily. Use the keyboard or spoken commands. Hebrew responses depend on the phone's
+speech engine. The system speech recogniser can use connectivity. The features below need no PC
+service. The existing voice router may use the separately paired PC to speak supported English text.
+
+| Scenario | Example | Expected behaviour |
+| --- | --- | --- |
+| Parking | חניתי בקומה מינוס שתיים ליד המעלית / איפה חניתי | Recall the newest spoken note with its time. No GPS. |
+| Object | תזכור ששמתי את המטען במגירה / איפה שמתי את המטען | The same object label retrieves the latest note. |
+| Price | השווה מחירים 500 גרם ב־12 מול 750 גרם ב־15 | Compare numeric prices in matching dimensions. Use digits, no OCR. |
+| Cue sheet | התחל תסריט / השורה הבאה / חזור על השורה / השורה הקודמת | Edit one line per cue. The position survives a restart. |
+| Retail | סרוק ברקוד | Hold a UPC-A, EAN-8 or EAN-13 label facing the lens. Open product details, link an existing list name, confirm before checking. |
+| Colour | שמור צבע / זה אותו צבע | Compare a session reference with a second target in the same lighting. Report colour names and relative brightness. |
+| Camera journal | שמור תמונה בשם מטען / הצג זיכרון מטען | Save a single preview JPEG. Reopen with the label, or select and delete from the local journal. |
+| Battery | כמה סוללה נשארה במשקפיים | Refresh the reading over the existing session. |
+
+The local journal accepts up to 60 entries. New entries do not silently overwrite old ones.
+Stored frames live in the app's no-backup directory. Other preview modes leave frames in memory only.
+Motion, focus and resolution can prevent optical decoding. The phone barcode scanner is a separate
+manual choice. Codes are matched locally against user-assigned product names. Unknown codes never
+mark the list or trigger external lookups. The list represents user confirmations, not visual proof
+that an item is physically in a cart.
+
+Sample a reference before comparing. Name and brightness are approximate. A match is not guaranteed
+under different lighting. A saved image is a visual reminder without automatic object or text recognition.
+
 ## Available for field testing in Vision 0.4.0
 
 * Direct LensMoo colour request. Pair in Android first. Close competing clients. Open Settings,

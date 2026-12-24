@@ -1,5 +1,23 @@
 # Handoff
 
+## 2026-12-24 · JARVIS Daily 0.5.0
+
+Install just Daily for this batch. Package `com.jarvis.glasses.daily` has an eye inside a D.
+The prior Vision signing key was unavailable. Leave Full, Vision and Lens Lab intact. Only one app
+should hold the media key or glasses camera at a time. Daily starts with fresh private state. No
+notification listener. A separate PC pairing is optional for supported George speech.
+
+* Start in Workspace / Daily. Try parking, object recall, a short script, unit prices, shopping,
+  phone barcode recognition and a restart. The camera is not needed for text commands.
+* Close other camera clients. Connect glasses with an already verified ID entered locally.
+  Test battery, colour reference, comparison, named frame capture and barcode. Check two consecutive
+  commands. Try tap-to-talk unlocked first and then in a pocket. Report symptoms without identifiers.
+* For hardware and privacy limitations see [daily scenarios](docs/DAILY_ASSISTANT.md).
+  No credentials, field photos or real device results belong in Git.
+* Build with `gradle -PjarvisDaily=true :app:testStagingUnitTest :app:assembleStaging` on a provisioned
+  Android 35 setup. A new signing certificate cannot update the installed trial. Keep local signing
+  material private and reuse the original Daily certificate for later updates.
+
 ## 2026-12-24 · JARVIS Vision 0.4.0
 
 The user reports that direct authenticated battery and full-screen preview in Lens Lab worked on

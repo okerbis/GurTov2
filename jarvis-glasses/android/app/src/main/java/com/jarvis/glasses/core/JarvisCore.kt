@@ -4,6 +4,11 @@ import com.jarvis.glasses.glasses.LensMooGlasses
 import com.jarvis.glasses.vision.ColourProbe
 import com.jarvis.glasses.vision.GlassesColour
 import android.content.Context
+import com.jarvis.glasses.assist.Daily
+import com.jarvis.glasses.assist.Daily.Op
+import com.jarvis.glasses.assist.Memory
+import com.jarvis.glasses.assist.Products
+import com.jarvis.glasses.store.DailyStore
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -83,6 +88,11 @@ object JarvisCore {
         override fun cancel(token: Any) = h.removeCallbacks(token as Runnable)
     }
 
+    internal lateinit var daily: DailyStore
+        private set
+    private var reference: ColourProbe.Sample? = null
+    internal var scanned: String? = null
+        private set
     lateinit var prefs: Prefs
         private set
     lateinit var db: LocalDb
@@ -162,6 +172,7 @@ object JarvisCore {
         app = context.applicationContext
         store = SecureStore(app)
         prefs = Prefs(app)
+        daily = DailyStore(app)
         db = LocalDb(app)
         conversation = ConversationLog(db)
         reminders = ReminderStore(db)
@@ -292,6 +303,13 @@ object JarvisCore {
     fun sendText(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
+        if (t.startsWith("השווה מחירים ") || t.startsWith("תשווה מחירים ")) {
+            val offers = t.substringAfter("מחירים ")
+            dailyReply(com.jarvis.glasses.assist.UnitPrice.compare(offers)
+                ?: "כתוב שתי כמויות ומחירים, למשל 500 גרם ב־12 מול 750 גרם ב־15.")
+            return
+        }
+        Daily.parse(t)?.let { dailyAction(it); return }
         note("אני: $t")
         conversation.add("user", t)
         if (localSkill(t)) return
@@ -575,14 +593,127 @@ object JarvisCore {
         assistant.stop()
     }
 
-    private fun readLensColour(lens: LensMooGlasses) {
+    private fun dailyReply(text: String, vararg actions: CcAction, title: String = "Daily") {
+        val aloud = prefs.speakReplies && voice.canSpeak(text)
+        assistant.local(title, text, aloud, actions = actions.toList())
+        if (aloud) say(text, personal = true)
+        dataChanged()
+    }
+
+    private val journalAction = CcAction("daily.journal", "הזיכרונות שלי")
+    private val phoneScan = CcAction("daily.phone", "סריקה בטלפון")
+
+    internal fun dailyAction(task: Daily) {
+        if (pendingConfirm != null || colourJob != null) return
+        if (task.key.length > 64 || task.detail.length > 220) {
+            dailyReply("בחר שם קצר יותר ותיאור של עד 220 תווים.")
+            return
+        }
+        when (task.op) {
+            Op.PARK, Op.NOTE -> saveMemory(task, null)
+            Op.RECALL -> {
+                val found = daily.memories().firstOrNull { it.key == task.key }
+                if (found != null) showMemory(found)
+                else dailyReply("אין עדיין זיכרון בשם ${task.key}.", journalAction)
+            }
+            Op.FIRST, Op.NEXT, Op.BACK, Op.AGAIN -> {
+                val (sheet, line) = daily.cues.move(task.op)
+                daily.cues = sheet
+                if (voice.busy) voice.stop()
+                dailyReply(line, CcAction("daily.prev","הקודם"), CcAction("daily.again","שוב"),
+                    CcAction("daily.next","הבא"), title = if (sheet.lines.isEmpty()) "Script" else "${sheet.index+1} / ${sheet.lines.size}")
+            }
+            Op.BATTERY -> {
+                val g = glasses
+                if (g?.connected != true) { dailyReply("המשקפיים לא מחוברים."); return }
+                io.execute {
+                    val value = runCatching { g.battery() }.getOrNull()
+                    main.post {
+                        if (glasses !== g) return@post
+                        glassesBattery = value
+                        dailyReply(if (value == null) "לא הצלחתי לקרוא את הסוללה." else "למשקפיים נשארו $value אחוזי סוללה.")
+                    }
+                }
+            }
+            Op.COMPARE, Op.SAMPLE, Op.SCAN, Op.PHOTO -> {
+                if (!prefs.visionAllowed) { dailyReply("הראייה כבויה בהגדרות."); return }
+                if (task.op == Op.COMPARE && reference == null) {
+                    dailyReply("קודם כוון לפריט הראשון ואמור שמור צבע.")
+                    return
+                }
+                val lens = glasses as? LensMooGlasses
+                if (lens?.connected != true) {
+                    if (task.op == Op.SCAN) dailyReply("אין חיבור למשקפיים. אפשר לסרוק בטלפון.", phoneScan)
+                    else dailyReply("חבר את המשקפיים תחילה.", CcAction("glasses.connect","חיבור"))
+                    return
+                }
+                readLensColour(lens, task)
+            }
+        }
+    }
+
+    internal fun showMemory(item: Memory) {
+        val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.UK).format(java.util.Date(item.at))
+        if (item.photo != null) {
+            io.execute {
+                val bytes = runCatching { daily.photo(item) }.getOrNull()
+                main.post { if (bytes != null) ui?.onImage(bytes) }
+            }
+        }
+        dailyReply("${item.key}, ${item.detail}. נשמר ב־$stamp.", journalAction)
+    }
+
+    private fun saveMemory(task: Daily, jpeg: ByteArray?) {
+        if (daily.memories().size >= 60) {
+            dailyReply("היומן מלא. מחק זיכרון כדי לפנות מקום.", journalAction)
+            return
+        }
+        io.execute {
+            val saved = runCatching {
+                daily.save(task.key, if (jpeg != null) "תמונה מהמשקפיים" else task.detail, jpeg)
+            }.isSuccess
+            main.post {
+                if (!saved) dailyReply("השמירה נכשלה.", journalAction)
+                else dailyReply(if (jpeg != null) "שמרתי תמונה בשם ${task.key}." else "זכרתי. ${task.key}, ${task.detail}.", journalAction)
+            }
+        }
+    }
+
+    internal fun productFound(code: String?) {
+        if (!prefs.visionAllowed) return
+        scanned = code?.takeIf(Products::valid)?.let(Products::canonical)
+        val id = scanned
+        if (id == null) {
+            dailyReply("לא זיהיתי ברקוד מוצר. אפשר לנסות בסורק הטלפון.", phoneScan)
+            return
+        }
+        val name = daily.product(id)
+        val line = when {
+            name == null -> "מוצר חדש. בחר שם מהרשימה בטלפון."
+            name in prefs.shopping.pending -> "זיהיתי $name. אשר בטלפון להוספה לעגלה."
+            name in prefs.shopping.items -> "$name כבר סומן בעגלה."
+            else -> "זיהיתי $name. הוא לא ברשימה."
+        }
+        dailyReply(line, CcAction("daily.product", "פרטי מוצר"), CcAction("shopping", "הרשימה"))
+    }
+
+    private fun readLensColour(lens: LensMooGlasses, task: Daily? = null) {
         val ticket = Any()
         colourJob = ticket
-        assistant.working("vision", "Checking the centre")
+        val mode = when (task?.op) {
+            Op.PHOTO -> GlassesColour.Mode.PHOTO
+            Op.SCAN -> GlassesColour.Mode.PRODUCT
+            else -> GlassesColour.Mode.COLOUR
+        }
+        assistant.working("vision", when (mode) {
+            GlassesColour.Mode.PHOTO -> "Saving one frame"
+            GlassesColour.Mode.PRODUCT -> "Looking for a barcode"
+            else -> "Checking the centre"
+        })
         speech.hold()
         io.execute {
-            val name = try {
-                GlassesColour.identify(lens) { colourJob === ticket && prefs.visionAllowed && lens.connected }
+            val result = try {
+                GlassesColour.sample(lens, mode) { colourJob === ticket && prefs.visionAllowed && lens.connected }
             } catch (_: Exception) { null }
             main.post {
                 speech.release()
@@ -592,17 +723,28 @@ object JarvisCore {
                     assistant.stop()
                     return@post
                 }
-                if (name == null) {
-                    assistant.failed("No usable preview. Check the glasses and try again.")
-                    speakLine("I couldn't read the colour, sir.", "לא הצלחתי לזהות את הצבע.")
+                if (result == null) {
+                    dailyReply("לא התקבלה תמונה מהמשקפיים. נסה שוב.")
                     return@post
                 }
-                val text = if (prefs.alwaysEnglish) "The centre looks ${name.en}, sir." else "הצבע במרכז הוא ${name.he}."
-                note(text)
-                conversation.add("jarvis", text)
-                val speak = prefs.speakReplies && voice.canSpeak(text)
-                assistant.local("Colour", text, speak, "vision")
-                if (speak) say(text)
+                val sample = result.sample
+                val name = sample.name
+                val english = prefs.alwaysEnglish
+                when (task?.op) {
+                    Op.PHOTO -> if (result.jpeg != null) saveMemory(task, result.jpeg) else dailyReply("התמונה לא נשמרה.")
+                    Op.SCAN -> productFound(result.code)
+                    Op.SAMPLE -> {
+                        reference = sample
+                        dailyReply(if (english) "Saved ${name.en}. Aim at the second item." else "שמרתי ${name.he}. כוון לפריט השני.",
+                            CcAction("daily.compare","השוואה"))
+                    }
+                    Op.COMPARE -> reference?.let { dailyReply(sample.comparisonTo(it, english), CcAction("daily.compare","השוואה נוספת")) }
+                    else -> {
+                        val text = if (english) "The centre looks ${name.en}, sir." else "הצבע במרכז הוא ${name.he}."
+                        conversation.add("jarvis", text)
+                        dailyReply(text, title = "Colour")
+                    }
+                }
             }
         }
     }
@@ -708,6 +850,7 @@ object JarvisCore {
     }
 
     fun disconnectGlasses() {
+        reference = null
         cancelColour()
         glassesFactory = null
         val g = glasses

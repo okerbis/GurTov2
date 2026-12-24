@@ -160,6 +160,7 @@ object CcModel {
         "conversations" -> conversations()
         "memory" -> memory()
         "workspace" -> workspace(c)
+        "daily" -> daily()
         "settings" -> settings(c)
         "notifications" -> notifications(c)
         "notifyApps" -> notifyApps(c)
@@ -205,6 +206,32 @@ object CcModel {
         return page("memory", "Memory", rows, note = note, empty = if (note == null) "The vault is empty. Say \"remember that…\" to add something." else "")
     }
 
+    private fun daily(): JSONObject {
+        val core = JarvisCore
+        val script = core.daily.cues
+        val connected = core.glasses?.connected == true
+        val count = core.daily.memories().size
+        fun tool(id: String, name: String, line: String) = row(id, name, line, link = true)
+        return page("daily", "כלים ובדיקות", listOf(
+            tool("lensConnect", "חיבור המשקפיים", if (connected) "מחוברים · ${core.glassesBattery?.let { "$it%" } ?: "בדוק סוללה"}" else core.glassesDetail.ifBlank { "סגור את LensMoo ובחר את המשקפיים" }),
+            tool("daily.battery", "בדיקת סוללה", "אמור ״כמה סוללה נשארה במשקפיים?״"),
+            tool("daily.colour", "זיהוי צבע", "כוון למרכז משטח אחד באור אחיד"),
+            tool("daily.sample", "השוואה · שמירת צבע ראשון", "כוון לפריט הראשון ואמור ״שמור צבע״"),
+            tool("daily.compare", "השוואה · בדיקת הפריט השני", "אמור ״זה אותו צבע?״ באותה תאורה"),
+            tool("daily.photo", "שמירת תמונה בשם", "אמור ״שמור תמונה בשם מטען״"),
+            tool("daily.note", "זיכרון קולי או כתוב", "אמור ״חניתי בקומה שתיים ליד המעלית״"),
+            tool("daily.journal", "הזיכרונות שלי · $count", "אמור ״איפה חניתי?״ או ״הצג זיכרון מטען״"),
+            tool("shopping", "רשימת קניות", "נותרו ${core.prefs.shopping.pending.size} מוצרים לסימון"),
+            tool("daily.scan", "סריקת ברקוד במשקפיים", "קרב מוצר ישר למצלמה ואמור ״סרוק ברקוד״"),
+            tool("daily.phone", "סריקת ברקוד בטלפון", "בחר מוצר מהרשימה לסריקה ראשונה"),
+            tool("daily.price", "השוואת מחירים", "כמות ומחיר של שתי אריזות"),
+            tool("daily.products", "מוצרים שלמדתי · ${core.daily.products().length()}", "ניהול השיוך בין ברקוד למוצר"),
+            tool("daily.edit", "עריכת טלפרומפטר", "שורה לכל רמז · ${script.lines.size} שורות"),
+            tool("daily.first", "הקראת התסריט מהתחלה", "אמור ״התחל תסריט״ ואז ״השורה הבאה״"),
+            tool("daily.again", "המשך מהמקום שעצרתי", if (script.lines.isEmpty()) "הוסף תסריט תחילה" else "שורה ${script.index+1} מתוך ${script.lines.size}")
+        ), back = true, note = "בדיקות מקומיות · בחר כלי להפעלה", tabOf = "workspace")
+    }
+
     private fun workspace(c: Context): JSONObject {
         val (pc, pcWarn) = linkMeta()
         val mons = JarvisCore.monitors
@@ -213,6 +240,7 @@ object CcModel {
         val ev = if (CalendarSource.granted(c)) nextEvent(c) else null
         val open = JarvisCore.reminders.open()
         val rows = listOf(
+            row("daily", "Daily · כלים ובדיקות", "זיכרון, צבעים, ברקוד וטלפרומפטר", link = true),
             row("shopping", "Shopping list", "${JarvisCore.prefs.shopping.pending.size} remaining · on this phone", link = true),
             row("desktop", "Desktop", pc, link = true, attention = pcWarn),
             row("displays", "Displays", when {

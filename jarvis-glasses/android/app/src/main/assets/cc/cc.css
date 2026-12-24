@@ -102,3 +102,9 @@ button, input { -webkit-tap-highlight-color: transparent; }
 
 /* Half-folded (Flex mode): the mind above the hinge, words below it. */
 .tabletop #labels { display: none; }
+
+/* Local tools list, with right-aligned Hebrew instructions and space for the orbit. */
+#rows[data-page="daily"] .row > button.main { direction: rtl; text-align: right; }
+#rows[data-page="daily"] .row { height: 98px; }
+#rows[data-page="daily"] .row:last-child { margin-bottom: 60px; }
+#rows[data-page="daily"] .row .n { font-weight: 500; }

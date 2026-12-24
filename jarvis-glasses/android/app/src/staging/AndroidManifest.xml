@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application android:icon="@drawable/vision_eye" tools:replace="android:icon">
+    <application android:icon="${trialIcon}" tools:replace="android:icon">
         <!-- Personal test build: no access to other apps' notifications. -->
         <service android:name=".notify.JarvisNotificationService" tools:node="remove" />
     </application>

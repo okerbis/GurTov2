@@ -1,5 +1,15 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-24 · JARVIS Daily 0.5.0
+
+Daily 0.5.0 adds a single Hebrew tools page for local scenarios. Implemented a bounded journal for
+named stills from direct glasses preview, spoken parking or object notes, colour reference and
+comparison, retail barcode matching with explicit list checks, price comparison, a script reader and
+a battery refresh. Product links and script progress are local. No new server action, permission,
+vendor command, paid dependency or firmware change. Real-device behaviour is unverified. Earlier
+user-reported Lens Lab results remain specific to that app. Automatic whole-cart identification
+and desktop job execution are still proposals.
+
 ## 2026-12-24 · JARVIS Vision 0.4.0
 
 User-reported on E13C-3 firmware 1.0.0 in Lens Lab: accepted owner authentication, battery percentage

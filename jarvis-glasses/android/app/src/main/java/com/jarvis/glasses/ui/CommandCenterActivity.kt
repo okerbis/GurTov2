@@ -6,6 +6,13 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.view.WindowManager
 import android.Manifest
+import com.jarvis.glasses.assist.Daily
+import com.jarvis.glasses.assist.Daily.Op
+import com.jarvis.glasses.assist.Products
+import com.jarvis.glasses.assist.CueSheet
+import com.jarvis.glasses.voice.Hebrew
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.TimePickerDialog
@@ -74,6 +81,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Observer {
     private val main = Handler(Looper.getMainLooper())
     private val bg = Executors.newSingleThreadExecutor()
+    private val retail = registerForActivityResult(ScanContract()) { result ->
+        val value = result.contents ?: return@registerForActivityResult
+        if (!JarvisCore.prefs.visionAllowed) return@registerForActivityResult
+        openTab("command")
+        JarvisCore.productFound(value)
+        if (Products.valid(value)) productDialog(Products.canonical(value))
+    }
     private lateinit var web: WebView
     private lateinit var frame: FrameLayout
     private var ready = false
@@ -179,6 +193,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            tab == "daily" -> openTab("workspace")
             tab == "notifyApps" -> openTab("settings")
             tab != "command" -> openTab("command")
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -308,7 +323,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "send" -> m.optString("text").trim().take(2_000).takeIf { it.isNotEmpty() }?.let { JarvisCore.sendText(it) }
             "typing" -> Unit
             "tab" -> m.optString("tab").takeIf { it in NAV_TABS }?.let { openTab(it) }
-            "back" -> openTab(if (tab == "notifyApps") "settings" else "command")
+            "back" -> openTab(when (tab) { "daily" -> "workspace"; "notifyApps" -> "settings"; else -> "command" })
             "label" -> describeLabel(m.optString("id"))
             "action" -> onAction(m.optString("id"))
             "switch" -> onSwitch(m.optString("page"), m.optString("id"), m.optBoolean("on"))
@@ -422,6 +437,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id == "pc.screenshot" -> core.command("desktop.screenshot", label = "Screenshot")
             id == "pc.status" -> core.command("system.status", label = "Status")
             id == "pc.reconnect" -> { core.reconnectNow(); core.assistant.stop() }
+            id.startsWith("daily.") -> dailyTool(id)
             id == "shopping" -> shoppingList()
             id == "glasses.connect" -> lensConnect()
             id == "glasses.disconnect" -> { core.disconnectGlasses(); core.assistant.stop() }
@@ -485,6 +501,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     }
 
     private fun onRow(page: String, id: String) {
+        if (id == "daily") { openTab("daily"); return }
+        if (id.startsWith("daily.")) { dailyTool(id); return }
         val p = JarvisCore.prefs
         when (id) {
             "shopping" -> shoppingList()
@@ -537,6 +555,162 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 .setPositiveButton("Delete") { _, _ -> NotificationCenter.deleteHistory() }
                 .setNegativeButton("Keep", null).show()
         }
+    }
+
+    private fun dailyTool(id: String) {
+        val core = JarvisCore
+        fun run(op: Op) { openTab("command"); core.dailyAction(Daily(op)) }
+        when (id) {
+            "daily.colour" -> if (core.glasses is LensMooGlasses && core.glasses?.connected == true) {
+                openTab("command")
+                core.requestCapture("color.identify")
+            } else lensConnect()
+            "daily.sample" -> run(Op.SAMPLE)
+            "daily.compare" -> run(Op.COMPARE)
+            "daily.battery" -> run(Op.BATTERY)
+            "daily.first" -> run(Op.FIRST)
+            "daily.prev" -> run(Op.BACK)
+            "daily.next" -> run(Op.NEXT)
+            "daily.again" -> run(Op.AGAIN)
+            "daily.scan" -> run(Op.SCAN)
+            "daily.phone" -> if (!core.prefs.visionAllowed) toast("הראייה כבויה בהגדרות.") else {
+                ensure(listOf(Manifest.permission.CAMERA)) {
+                    retail.launch(ScanOptions().setBeepEnabled(false).setOrientationLocked(false)
+                        .setDesiredBarcodeFormats(listOf("EAN_8", "EAN_13", "UPC_A"))
+                        .setPrompt("כוון לברקוד שעל האריזה"))
+                }
+            }
+            "daily.product" -> core.scanned?.let { productDialog(it) }
+            "daily.price" -> editDaily("השוואת מחירים", "לדוגמה 500 גרם ב־12 מול 750 גרם ב־15. אפשר גם ליטרים או יחידות.", "") { value ->
+                if (com.jarvis.glasses.assist.UnitPrice.compare(value) == null) false else {
+                    openTab("command")
+                    core.sendText("השווה מחירים $value")
+                    true
+                }
+            }
+            "daily.products" -> {
+                val products = core.daily.products()
+                val keys = products.keys().asSequence().toList()
+                if (keys.isEmpty()) { toast("סרוק מוצר ושייך אותו לפריט ברשימה."); return }
+                AlertDialog.Builder(this, DIALOG).setTitle("מוצרים שלמדתי")
+                    .setItems(keys.map { "${products.getString(it)} · $it" }.toTypedArray()) { _, i ->
+                        productDialog(keys[i])
+                    }.show()
+            }
+            "daily.photo" -> editDaily("שמירת תמונה מהמשקפיים", "תמונה אחת נשמרת בטלפון. תן לה שם כדי לחזור אליה.", "") { key ->
+                val label = Hebrew.normalize(key)
+                if (label.length !in 1..64) false else {
+                    openTab("command")
+                    core.dailyAction(Daily(Op.PHOTO, label))
+                    true
+                }
+            }
+            "daily.note" -> editDaily("שמירת זיכרון", "כתוב משפט כמו ״חניתי בקומה שתיים״ או ״תזכור ששמתי את המטען במגירה״.", "") { text ->
+                val task = Daily.parse(text)
+                if (task == null || task.op !in setOf(Op.PARK,Op.NOTE)) false else {
+                    openTab("command"); core.dailyAction(task); true
+                }
+            }
+            "daily.edit" -> editDaily("טלפרומפטר באוזן", "עד 100 שורות של 300 תווים. שמירה מחליפה את התסריט ומחזירה להתחלה.",
+                core.daily.cues.lines.joinToString("\n"), true) { text ->
+                val sheet = CueSheet.from(text)
+                if (sheet == null) false else {
+                    core.daily.cues = sheet
+                    core.dataChanged()
+                    true
+                }
+            }
+            "daily.journal" -> journal()
+        }
+    }
+
+    private fun editDaily(title: String, hint: String, initial: String, multiline: Boolean = false, save: (String) -> Boolean) {
+        val field = EditText(this).apply {
+            isSingleLine = !multiline
+            minLines = if (multiline) 5 else 1
+            maxLines = if (multiline) 10 else 1
+            setText(initial)
+            setSelection(text.length)
+        }
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle(title).setMessage(hint)
+            .setView(field).setNegativeButton("ביטול", null)
+            .setPositiveButton(if (title.startsWith("שמירת תמונה")) "צלם ושמור" else if (title == "השוואת מחירים") "השווה" else "שמור", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (save(field.text.toString())) dialog.dismiss() else field.error = "בדוק את הנוסח או את אורך הטקסט."
+        }
+    }
+
+    private fun journal() {
+        val core = JarvisCore
+        val all = core.daily.memories()
+        if (all.isEmpty()) { toast("עוד אין זיכרונות. אפשר לשמור תמונה או פתק."); return }
+        val fmt = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.UK)
+        val lines = all.map { "${it.key} · ${fmt.format(java.util.Date(it.at))}\n${it.detail}" }
+        AlertDialog.Builder(this, DIALOG).setTitle("הזיכרונות שלי")
+            .setItems(lines.toTypedArray()) { _, i ->
+                val item = all[i]
+                AlertDialog.Builder(this, DIALOG).setTitle(item.key).setMessage(lines[i])
+                    .setPositiveButton("הצג והקרא") { _, _ -> openTab("command"); core.showMemory(item) }
+                    .setNegativeButton("סגור", null)
+                    .setNeutralButton("מחק") { _, _ ->
+                        AlertDialog.Builder(this, DIALOG).setTitle("למחוק את הזיכרון מהמכשיר?")
+                            .setMessage(lines[i]).setNegativeButton("ביטול", null)
+                            .setPositiveButton("מחק") { _, _ ->
+                                bg.execute {
+                                    val ok = runCatching { core.daily.remove(item) }.isSuccess
+                                    main.post {
+                                        core.dataChanged()
+                                        if (!isDestroyed) toast(if (ok) "הזיכרון נמחק." else "המחיקה נכשלה.")
+                                    }
+                                }
+                            }.show()
+                    }.show()
+            }.show()
+    }
+
+    private fun productDialog(code: String) {
+        val core = JarvisCore
+        val known = core.daily.product(code)
+        val list = core.prefs.shopping
+        if (known == null) {
+            val names = list.items.keys.toList()
+            if (names.isEmpty()) {
+                toast("הוסף מוצר לרשימה וסרוק שוב.")
+                shoppingList()
+                return
+            }
+            AlertDialog.Builder(this, DIALOG).setTitle("לאיזה מוצר לשייך את הברקוד?\n$code")
+                .setItems(names.toTypedArray()) { _, i ->
+                    core.daily.link(code, names[i])
+                    core.dataChanged()
+                    productDialog(code)
+                }.setNegativeButton("ביטול", null).show()
+            return
+        }
+        val status = when (known) {
+            in list.pending -> "להוסיף לעגלה ולסמן ברשימה?"
+            in list.items -> "כבר סומן בעגלה."
+            else -> "המוצר לא נמצא ברשימה הנוכחית."
+        }
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle(known).setMessage("$code\n$status")
+            .setNegativeButton("סגור", null)
+            .setNeutralButton("הסר שיוך") { _, _ ->
+                AlertDialog.Builder(this, DIALOG).setTitle("להסיר את השיוך ל־$known?")
+                    .setNegativeButton("ביטול", null).setPositiveButton("הסר") { _, _ ->
+                        core.daily.link(code, null); core.dataChanged()
+                    }.show()
+            }
+        if (known in list.pending) dialog.setPositiveButton("סמן בעגלה") { _, _ ->
+            val next = Products.confirm(core.prefs.shopping, known)
+            if (next == null || core.daily.product(code) != known) toast("הרשימה השתנתה. בדוק שוב.")
+            else {
+                core.prefs.shopping = next
+                core.dataChanged()
+                openTab("command")
+                core.sendText("מה נשאר לקנות?")
+            }
+        }
+        dialog.show()
     }
 
     private fun shoppingList() {

@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val dailyTrial = providers.gradleProperty("jarvisDaily").orNull == "true"
 val visionTrial = providers.gradleProperty("jarvisVision").orNull == "true"
 
 android {
@@ -13,8 +14,8 @@ android {
         applicationId = "com.jarvis.glasses"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.0"
+        versionCode = if (dailyTrial) 8 else 7
+        versionName = if (dailyTrial) "0.5.0" else "0.4.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
@@ -46,9 +47,14 @@ android {
         // so testing never overwrites or unpairs it. Debug-signed like the debug build.
         create("staging") {
             initWith(getByName("debug"))
-            applicationIdSuffix = if (visionTrial) ".vision" else ".test"
-            versionNameSuffix = if (visionTrial) "-vision" else "-test"
-            manifestPlaceholders["appLabel"] = if (visionTrial) "JARVIS Vision" else "JARVIS Test"
+            manifestPlaceholders["trialIcon"] = if (dailyTrial) "@drawable/daily_eye" else "@drawable/vision_eye"
+            if (dailyTrial) {
+                isDebuggable = false
+                signingConfig = signingConfigs.getByName(if (personalKey != null) "personal" else "debug")
+            }
+            applicationIdSuffix = if (dailyTrial) ".daily" else if (visionTrial) ".vision" else ".test"
+            versionNameSuffix = if (dailyTrial) "-daily" else if (visionTrial) "-vision" else "-test"
+            manifestPlaceholders["appLabel"] = if (dailyTrial) "JARVIS Daily" else if (visionTrial) "JARVIS Vision" else "JARVIS Test"
             matchingFallbacks += listOf("debug")
         }
         release {
