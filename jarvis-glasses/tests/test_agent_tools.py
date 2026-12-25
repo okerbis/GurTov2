@@ -133,3 +133,62 @@ def test_catalogue_dispatch_and_model_surface():
 def test_bad_model_step_rejects_entire_plan(item):
     from jarvis.planner import parse_plan
     assert not parse_plan(json.dumps({"steps":[{"action":"media.next"}, item]}))
+
+
+@pytest.mark.parametrize("text", ["השווה מחשבים", "תשמור לי מקום", "save my calendar",
+                                  "compare these phone plans", "matchmaking", "show me how",
+                                  "הצג את זמן הנסיעה", "תאר את מלחמת העולם", "תצלם את המסך שלי"])
+def test_unrelated_requests_never_open_glasses(text):
+    from jarvis.tools import NEEDS_PHOTO
+    from jarvis.intents import parse
+    assert parse(text).name not in NEEDS_PHOTO | {"display.show"}
+
+
+async def test_scheduled_action_accepts_once_and_rechecks_policy(agent, tmp_path):
+    from jarvis.tasks import TaskQueue
+    agent.tasks = queue = TaskQueue(tmp_path/"actions.db", clock=lambda: 50)
+    sent = []
+    s = phone(agent, sent)
+    msg = {"type":"command", "name":"utterance", "args":{"text":"פתח כרום בעוד דקה"}, "id":"once"}
+    try:
+        first = await agent.handle(s, msg)
+        assert (await agent.handle(s, msg))["data"]["task_id"] == first["data"]["task_id"]
+        assert len(queue.list("phone")) == 1 and not sent
+        async def deliver(job):
+            assert (await agent.run_job(s, job))["type"] == "reply"
+            return "done"
+        queue.clock = lambda: 111
+        assert await queue.tick(lambda _:True, deliver)
+        assert not await queue.tick(lambda _:True, deliver)
+        assert [m["action"] for m in sent] == ["desktop.open_app"]
+        assert [c[:2] for c in agent.desktop.platform.calls if c[0]=="launch"] == [("launch","chrome")]
+        assert (await agent.handle(s, msg))["data"]["state"] == "done"
+        await agent.handle(s, {**msg, "id":"second"})
+        agent.gate.deny.add("desktop.open_app")
+        queue.clock = lambda: 172
+        assert await queue.tick(lambda _:True, deliver)
+        assert len(sent) == 1 and queue.list("phone",True)[0].state == "failed"
+    finally:
+        queue.close()
+
+
+async def test_list_and_cancel_from_hebrew(agent, tmp_path):
+    from jarvis.tasks import TaskQueue
+    agent.tasks = queue = TaskQueue(tmp_path/"actions.db", clock=lambda: 10)
+    s = phone(agent, [])
+    try:
+        reminder = await agent.utterance(s,"תזכיר לי בעוד חמש דקות לקנות חלב")
+        key = reminder["data"]["task_id"]
+        result = await agent.utterance(s,"רשימת התזכורות")
+        assert result["data"]["items"][0]["id"] == key
+        assert "חלב" not in str(result)
+        assert (await agent.utterance(s, f"בטל תזכורת {key}"))["data"]["cancelled"]
+        assert not queue.list("phone") and not s.history
+    finally:
+        queue.close()
+
+
+def test_hebrew_wake_word():
+    from jarvis.intents import parse
+    for wake in ("ג׳רוויס", "ג'ארוויס", "גרוויס"):
+        assert parse(wake + ", תצלם את המסך").name == "desktop.screenshot"

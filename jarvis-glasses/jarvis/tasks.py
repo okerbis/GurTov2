@@ -166,38 +166,59 @@ class TaskQueue:
             await asyncio.sleep(0.5)
 
 
-_DURATION = r"(?:(\d{1,7})\s*)?(שניות|שנייה|שניה|דקות|דקה|שעות|שעה|seconds?|minutes?|hours?)"
-_REMIND = re.compile(r"(?:ת?זכיר לי|הזכר לי|remind me)\s+(?:בעוד|עוד|in)\s+" + _DURATION +
-                     r"(?:\s+to)?[ ,:]+(.+)", re.I)
-_LATER = re.compile(r"((?:ת?פתח|open|launch)\s+.+?)\s+(?:בעוד|עוד|in)\s+" + _DURATION, re.I)
+_AMOUNTS = {
+    "a": 1, "an": 1, "one": 1, "אחת": 1, "two": 2, "שתי": 2,
+    "three": 3, "שלוש": 3, "four": 4, "ארבע": 4, "five": 5, "חמש": 5,
+    "six": 6, "שש": 6, "seven": 7, "שבע": 7, "eight": 8, "שמונה": 8,
+    "nine": 9, "תשע": 9, "ten": 10, "עשר": 10, "fifteen": 15, "עשרים": 20,
+    "twenty": 20, "שלושים": 30, "thirty": 30,
+}
+_SPECIAL = {"שעתיים": 7200, "דקתיים": 120, "חצי שעה": 1800, "רבע שעה": 900,
+            "half an hour": 1800, "עשר דקות": 600, "חמש עשרה דקות": 900}
+_DURATION = (r"(?P<duration>" + "|".join(_SPECIAL) + r"|(?:(?P<number>\d{1,7}|" + "|".join(_AMOUNTS)
+             + r")\s*)?(?P<unit>שניות|שנייה|שניה|דקות|דקה|שעות|שעה|seconds?|minutes?|hours?))")
+_REMIND = re.compile(r"(?:תזכיר לי|הזכר לי|remind me)\s+(?:בעוד|עוד|in)\s+" + _DURATION +
+                     r"(?:\s+to)?[ ,:]+(?P<body>.+)", re.I)
+_LATER = re.compile(r"(?P<app>(?:ת?פתח|open|launch|start)\s+.+?)\s+(?:בעוד|עוד|in)\s+" + _DURATION, re.I)
 
 
-def delay_seconds(number, unit):
-    unit = unit.lower()
+def delay_seconds(match):
+    raw = match["duration"].lower()
+    if raw in _SPECIAL:
+        return _SPECIAL[raw]
+    unit = match["unit"].lower()
+    number = (match["number"] or "").lower()
     if not number and unit not in {"שנייה", "שניה", "דקה", "שעה"}:
         raise ValueError("Missing amount")
     factor = 3600 if unit.startswith(("hour", "שע")) else 60 if unit.startswith(("min", "דק")) else 1
-    return int(number or 1)*factor
+    return (_AMOUNTS[number] if number in _AMOUNTS else int(number or 1)) * factor
 
 
 def schedule_request(text: str):
     """Match the whole request before plan splitting. The reminder body is inert data."""
-    clean = re.sub(r"^(?:(?:hey )?jarvis|ג['׳]?רוויס|please|בבקשה)[ ,]+", "", text.strip(), flags=re.I)
+    clean = re.sub(r"^(?:(?:(?:hey )?jarvis|ג['׳]?א?רוויס|please|בבקשה|אפשר|can you|תוכל)[ ,]+)+",
+                   "", text.strip(), flags=re.I).rstrip(".?!")
     m = _REMIND.fullmatch(clean)
     if m:
-        return "task.schedule", {"tool":"task.remind", "args":{"text":m[3]}, "delay":delay_seconds(m[1], m[2])}
-    if re.match(r"^(?:ת?זכיר לי|הזכר לי|remind me)\b", clean, re.I):
+        if re.match(r"(?:ו?חצי|ו?רבע|ו?\d+ |and (?:a |[0-9]))", m["body"], re.I):
+            raise ValueError("One duration only")
+        return "task.schedule", {"tool": "task.remind", "args": {"text": m["body"]}, "delay": delay_seconds(m)}
+    if re.match(r"^(?:תזכיר לי|הזכר לי|remind me)\b", clean, re.I):
         raise ValueError("Specify a duration and reminder")
-    if re.fullmatch(r"(?:רשימת (?:התזכורות|המשימות)|מה התזכורות שלי|list (?:my )?(?:reminders|tasks))\??", clean, re.I):
+    if re.fullmatch(r"(?:רשימת (?:התזכורות|המשימות)|מה התזכורות שלי|list (?:my )?(?:reminders|tasks))", clean, re.I):
         return "task.list", {}
     m = re.fullmatch(r"(?:ת?בטל (?:תזכורת|משימה)|cancel (?:reminder|task)) #?(\d{1,16})", clean, re.I)
     if m:
-        return "task.cancel", {"id":int(m[1])}
+        return "task.cancel", {"id": int(m[1])}
     m = _LATER.fullmatch(clean)
     if m:
         from .intents import parse
-        app = parse(m[1])
-        if app.name != "desktop.open_app" or re.search(r"\b(?:ואז|and|then)\b", m[1], re.I):
+        from .resolver import veto
+        app = parse(m["app"])
+        if (app.name != "desktop.open_app" or veto(m["app"])
+                or re.search(r"\b(?:ואז|וגם|and|then|בעוד|עוד|in)\b", m["app"], re.I)):
             raise ValueError("One application only")
-        return "task.schedule", {"tool":app.name, "args":app.slots, "delay":delay_seconds(m[2], m[3])}
+        return "task.schedule", {"tool": app.name, "args": app.slots, "delay": delay_seconds(m)}
+    if re.match(r"^(?:ת?פתח|open|launch|start)\s+.+?\s+(?:בעוד|עוד|in|tomorrow|later|מחר|אחר כך|בשעה)\b", clean, re.I):
+        raise ValueError("Unclear delay, do not launch now")
     return None

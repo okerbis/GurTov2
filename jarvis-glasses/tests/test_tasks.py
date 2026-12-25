@@ -110,3 +110,24 @@ def test_interrupted_launch_and_pending_restart(tmp_path):
 ])
 def test_scheduled_phrases(text,seconds):
     assert schedule_request(text)[1]["delay"] == seconds
+
+
+@pytest.mark.parametrize("text, seconds", [
+    ("ג׳רוויס תזכיר לי בעוד חצי שעה לקנות חלב", 1800),
+    ("תזכיר לי בעוד שתי דקות להתקשר", 120),
+    ("תזכיר לי בעוד שעתיים לקנות חלב", 7200),
+    ("תזכיר לי בעוד חמש עשרה דקות להתקשר", 900),
+    ("פתח כרום בעוד חמש דקות", 300),
+    ("please remind me in half an hour to call", 1800),
+    ("open chrome in a minute", 60),
+])
+def test_spoken_durations(text, seconds):
+    assert schedule_request(text)[1]["delay"] == seconds
+
+
+@pytest.mark.parametrize("text", ["open chrome in several minutes", "פתח כרום בעוד כמה דקות",
+                                  "תזכיר לי בעוד שעה וחצי לקנות חלב", "remind me in minutes to buy milk",
+                                  "פתח כרום מחר", "open chrome and mute in ten minutes"])
+def test_malformed_delay_never_falls_through_to_immediate_launch(text):
+    with pytest.raises(ValueError):
+        schedule_request(text)

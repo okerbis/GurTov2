@@ -41,6 +41,8 @@ class OllamaProvider(Provider):
             "stream": False,
             "options": {"temperature": request.temperature, "num_predict": request.max_tokens},
         }
+        if request.task == "tool_resolve":
+            payload["format"] = "json"
         started = time.monotonic()
         url = self.config.base_url.rstrip("/") + "/api/chat"
         res = await self.http.post_json(url, payload, {}, self.config.timeout_s)

@@ -556,3 +556,26 @@ async def test_unavailable_resolver_does_not_try_hosted_chat(make_agent):
     res = await a.utterance(session(a,[]), "can you adjust the music")
     assert res["data"]["clarify"]
     assert [r.task for r in router.requests] == ["tool_resolve"]
+
+
+async def test_resolver_ollama_transport_contract(make_agent):
+    from jarvis.ai.http import HttpResult
+    from jarvis.config import default_ai_config
+    from jarvis.ai import AIRouter
+
+    class Loopback:
+        calls = 0
+
+        async def post_json(self, url, payload, headers, timeout_s):
+            self.calls += 1
+            assert url == "http://127.0.0.1:11434/api/chat"
+            assert payload["format"] == "json" and payload["options"]["temperature"] == 0
+            assert len(payload["messages"]) == 2
+            assert payload["messages"][-1]["content"] == "תוכל להרים את הווליום"
+            return HttpResult(200, {"message":{"content":'{"action":"media.volume_up","args":{},"confidence":0.98}'}})
+
+    loopback = Loopback()
+    a = make_agent(AIRouter(default_ai_config(), loopback))
+    a.memory.remember("synthetic private volume note")
+    result = await a.utterance(session(a, []), "תוכל להרים את הווליום")
+    assert result["data"]["key"] == "volume_up" and loopback.calls == 1

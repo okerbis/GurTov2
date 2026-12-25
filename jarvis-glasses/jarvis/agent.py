@@ -107,7 +107,7 @@ class Agent:
         self.sessions: dict[str, Session] = {}
         self.reply_language = reply_language or ENGLISH
         self.ai_health: dict[str, Any] = {}
-        self.plan_settle_s = 1.5  # last chat attempt: {"ok": bool, "at": t, "provider"/"code": ...}
+        self.plan_settle_s = 1.5
 
     def session(self, device_id: str, send: Send) -> Session:
         s = self.sessions.get(device_id)
@@ -191,7 +191,8 @@ class Agent:
             if intent.name != "chat" or looks_like_actions(text):
                 return reply("No action taken." if self.en(s) else "לא ביצעתי פעולה.", {"executed": False})
             return await self.chat(s, text, reply_lang)
-        steps = None if intent.name in {"memory.remember", "memory.recall"} else split_compound(text, self.monitor_aliases)
+        steps = (None if intent.name in {"memory.remember", "memory.recall"}
+                 else split_compound(text, self.monitor_aliases))
         if steps:
             log.info("plan (split) %s", [st.intent.name for st in steps])
             return self.remember_turn(s, text, await self.run_plan(s, steps, text, "split"))

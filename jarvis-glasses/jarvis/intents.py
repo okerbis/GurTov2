@@ -45,7 +45,7 @@ def parse_screen(target: str, aliases: dict[str, int] | None = None) -> int | No
 def parse(text: str, aliases: dict[str, int] | None = None) -> Intent:
     clean = normalize(text)
     # Drop polite fillers that precede commands.
-    clean = re.sub(r"^(?:(?:hey |ok |okay )?jarvis|ג ?רוויס)\s+", "", clean)
+    clean = re.sub(r"^(?:(?:hey |ok |okay )?jarvis|ג[' ]?א?רוויס)\s+", "", clean)
     clean = re.sub(r"^(?:בבקשה|תגיד לי|תגיד|אפשר|please|can you|could you|would you|will you)\s+(?:please\s+)?", "",
                    clean)
     for name, rx in RULES:

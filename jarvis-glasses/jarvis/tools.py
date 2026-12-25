@@ -83,18 +83,21 @@ _SPECS = (
         schema=(("text", str),)),
     ToolSpec("color.compare", "vision.analyze", "Color compare",
         patterns=(
-            _rx(r"(?:השווה|תשווה|compare)(?P<text>.*)"),
+            _rx(r"(?:תשווה|השווה|compare)(?P<text>(?: .*\b(?:ה?פריטים|ה?צבעים|ה?בגדים|אלה|אלו|"
+                r"these|items|colou?rs|garments|shirts))?)$"),
         ),
         photo=True),
     ToolSpec("color.match", "vision.analyze", "Color match",
         patterns=(
             _rx(r"(?:זה |האם זה |האם הם |הם )?(?:מתאים|מתאימים|תואם|תואמים|does (?:this|it) match|"
-                        r"do these match|match)(?P<text>.*)"),
+                        r"do these match|match)\b(?P<text>.*)"),
         ),
         photo=True),
     ToolSpec("outfit.save", "vision.analyze", "Outfit save",
         patterns=(
-            _rx(r"(?:שמור|תשמור|save)\s+(?:את\s+)?(?:ה)?(?:פריט|בגד|item)?\s*(?P<label>.+)"),
+            _rx(r"(?:ת?שמור|save)\s+(?:את\s+)?(?:the |my |ה)?"
+                r"(?P<label>(?:פריט|בגד|חולצה|מכנסיים|נעליים|מעיל|ז׳קט|ז'קט|שמלה|סוודר|כובע|חצאית|"
+                r"item|garment|shirt|trousers|shoes|outfit|jacket|dress|sweater|hat|skirt)\b.*)"),
         ),
         photo=True),
     ToolSpec("color.identify", "vision.analyze", "Color identify",
@@ -123,7 +126,7 @@ _SPECS = (
         photo=True),
     ToolSpec("display.show", "display.show", "Display show",
         patterns=(
-            _rx(r"(?:הצג|תציג|הראה|תראה|show)\s+(?=(?:את |ה?תמונה|על |ב?מסך|למסך|[בל]?טלוויזיה|[בל]?מקרן|(?:the )?(?:image|photo|picture)|on |screen|monitor|tv|projector))(?P<target>.*)"),
+            _rx(r"(?:הצג|תציג|הראה|תראה|show)\s+(?=(?:את )?(?:ה?תמונה|על |ב?מסך|למסך|[בל]?טלוויזיה|[בל]?מקרן|(?:the )?(?:image|photo|picture)|on |screen|monitor|tv|projector))(?P<target>.*)"),
         ),
         voice="_voice_display_show"),
     ToolSpec("window.move", "window.move", "Move active window to monitor number",
