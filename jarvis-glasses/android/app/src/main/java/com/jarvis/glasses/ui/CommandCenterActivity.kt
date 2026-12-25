@@ -484,6 +484,13 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id == "n.list" -> { core.assistant.stop(); openTab("notifications") }
             id.startsWith("n.read:") -> { NotificationCenter.markRead(listOf(id.removePrefix("n.read:"))); core.assistant.stop() }
             id.startsWith("n.reply:") -> replyTo(id.removePrefix("n.reply:"))
+            id.startsWith("n.remind:") -> {
+                val rid = core.remindAboutNotification(id.removePrefix("n.remind:"))
+                val text = if (rid < 0) "I couldn't find that message to remind you about, sir."
+                    else "I'll remind you about it in an hour, sir."
+                core.assistant.local("Reminder", text, speakable(text), "reminders"); if (speakable(text)) core.say(text)
+                core.assistant.stop(); refresh()
+            }
             id == "notify.choose" -> openTab("notifyApps")
             id == "notify.grant" -> notificationOnboarding()
             id == "notify.restricted" -> openAppInfo()

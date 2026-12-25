@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import com.jarvis.glasses.assist.Briefing
 import com.jarvis.glasses.assist.CalendarSource
+import com.jarvis.glasses.assist.NotificationReminder
 import com.jarvis.glasses.assist.Reminder
 import com.jarvis.glasses.assist.ReminderAlarms
 import com.jarvis.glasses.assist.ReminderParser
@@ -554,6 +555,7 @@ object JarvisCore {
         val who = item.sender ?: item.app
         val actions = buildList {
             if (NotificationCenter.canReply(item)) add(CcAction("n.reply:${item.id}", "Reply"))
+            if (!item.sensitive) add(CcAction("n.remind:${item.id}", "Remind me"))
             add(CcAction("n.read:${item.id}", "Mark read"))
             add(CcAction("n.list", "Show all"))
         }
@@ -587,6 +589,18 @@ object JarvisCore {
         val newId = reminders.add(r.title, due, r.kind)
         ReminderAlarms.schedule(app, newId, due)
         assistant.stop(); dataChanged()
+    }
+
+    /** "Remind me about this" from a notification. Local only; a sensitive notification
+     *  cannot become a reminder (it was never stored, and the helper refuses it too).
+     *  Returns the new reminder id, or -1 when the notification is gone or not eligible. */
+    fun remindAboutNotification(id: String, delayMinutes: Long = NotificationReminder.DEFAULT_DELAY_MIN): Long {
+        val item = NotificationCenter.get(id) ?: return -1L
+        val parsed = NotificationReminder.from(item, System.currentTimeMillis(), delayMinutes) ?: return -1L
+        val rid = reminders.add(parsed.title, parsed.dueAt, "reminder")
+        parsed.dueAt?.let { ReminderAlarms.schedule(app, rid, it) }
+        dataChanged()
+        return rid
     }
 
     // -------------------------------------------------------------------------------------- capture

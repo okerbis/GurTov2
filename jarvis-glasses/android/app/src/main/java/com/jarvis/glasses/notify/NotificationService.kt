@@ -165,6 +165,9 @@ object NotificationCenter {
 
     fun canReply(item: NotificationItem) = ticket(item) != null
 
+    /** One stored notification, or null before the store exists. Sensitive items were never stored. */
+    fun get(id: String): NotificationItem? = if (::repo.isInitialized) repo.get(id) else null
+
     /** Reads on the worker thread; [done] runs on the main thread. */
     fun <T> read(block: (NotificationRepo) -> T, done: (T) -> Unit) { worker.execute { val v = block(repo); main.post { done(v) } } }
 
