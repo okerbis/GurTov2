@@ -212,6 +212,7 @@ async def test_multi_turn_conversation_carries_context_then_resets_after_ttl(tmp
                   MemoryStore(tmp_path / "mt.sqlite3"), ImagePipeline(None),
                   DesktopController(FakePlatform()), ConfirmationGate(ttl_s=2))
     import jarvis.agent as agent_mod
+    real_time = agent_mod.time.time           # capture before patching, to restore exactly
     agent_mod.time.time = lambda: clock["t"]  # deterministic history TTL
     try:
         sent = []
@@ -235,5 +236,5 @@ async def test_multi_turn_conversation_carries_context_then_resets_after_ttl(tmp
         await agent.handle(s, {"type": "utterance", "text": "good morning"})
         assert [m.role for m in agent.router.requests[0].messages] == ["user"]
     finally:
-        agent_mod.time.time = __import__("time").time
+        agent_mod.time.time = real_time       # the module object is shared; restore the real function
         agent.memory.close()
