@@ -196,12 +196,12 @@ class ConfirmationGate:
 
     def resolve(self, confirmation_id: str, approved: bool, device_id: str = "") -> bool:
         p = self.pending.get(confirmation_id)
-        if p is None or p.future.done():
+        if p is None or p.future.done() or device_id != p.device_id or type(approved) is not bool:
             return False
-        if self._clock() > p.expires_at:
+        if self._clock() >= p.expires_at:
             p.future.set_result(None)
             return False
-        p.future.set_result(bool(approved))
+        p.future.set_result(approved)
         return True
 
     def resolve_latest(self, approved: bool, device_id: str) -> bool:

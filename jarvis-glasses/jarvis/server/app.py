@@ -202,7 +202,7 @@ class JarvisServer:
             await conn.send({"type": "pong", "in_reply_to": msg_id, "ts": time.time()})
             return
         if mtype == "confirm_response":  # must never wait behind the action it unblocks
-            ok = self.agent.gate.resolve(str(msg.get("confirmation_id")), bool(msg.get("approved")), conn.device_id)
+            ok = self.agent.gate.resolve(str(msg.get("confirmation_id")), msg.get("approved"), conn.device_id)
             await conn.send({"type": "ack", "in_reply_to": msg_id, "resolved": ok})
             return
         if mtype == "speak":  # PC voice: one stream per device, a newer request replaces the older one
@@ -222,6 +222,13 @@ class JarvisServer:
                 await conn.send(cached)
                 return
             if msg_id in conn.cache.in_progress:
+                return
+            # Never evict an active id: resending it could execute an action twice.
+            if len(conn.cache.in_progress) >= conn.cache.size:
+                await conn.send({"type": "error", "in_reply_to": msg_id,
+                                 "error": {"code": "SERVER_BUSY", "retryable": True,
+                                           "message_he": "השרת עמוס. נסה שוב בעוד רגע.",
+                                           "message_en": "Server busy. Please retry shortly."}})
                 return
             conn.cache.in_progress.add(msg_id)
         task = asyncio.create_task(self._process(conn, session, msg, msg_id))

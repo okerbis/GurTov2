@@ -298,7 +298,8 @@ class Agent:
             if not hits:
                 return reply(p.say("memory.nothing_to_forget"))
             await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=hits[0].text[:60]), {"id": hits[0].id}, grant=grant)
-            self.memory.forget(hits[0].id)
+            if not self.memory.forget(hits[0].id):
+                return reply(p.say("memory.nothing_to_forget"), {"changed": False})
             return reply(p.say("memory.forgotten"), {"id": hits[0].id})
         if n == "desktop.open_app":
             match = self.desktop.resolve_app(slots["app"])
@@ -432,7 +433,7 @@ class Agent:
     # -- structured commands from the app UI -------------------------------------------------------------
     async def command(self, s: Session, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "confirm":
-            ok = self.gate.resolve(str(args.get("confirmation_id")), bool(args.get("approved")), s.device_id)
+            ok = self.gate.resolve(str(args.get("confirmation_id")), args.get("approved"), s.device_id)
             return reply("", {"resolved": ok}, silent=True)
         p = self.p(s)
         if name == "message.intent":
@@ -545,11 +546,15 @@ class Agent:
                 raise JarvisError(code="MEMORY_NOT_FOUND", message="No such memory item",
                                   message_he="הפריט לא נמצא בזיכרון.", action="Refresh the Memory page.")
             await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=item.text[:60]), {"id": item.id})
-            self.memory.forget(item.id)
+            if not self.memory.forget(item.id):
+                return reply(p.say("memory.nothing_to_forget"), {"changed": False})
             return reply(p.say("memory.forgotten"), {"id": item.id})
         if name == "memory.purge":
             await self._guard(s, "memory.purge", p.say("memory.purge.ask"))
-            return reply(p.say("memory.purged", count=self.memory.purge()))
+            count = self.memory.purge()
+            if not count:
+                return reply(p.say("memory.nothing_to_forget"), {"changed": False})
+            return reply(p.say("memory.purged", count=count))
         if name == "system.status":
             return reply(self.status_speech(s), self.status(s))
         if name == "hardware.report":

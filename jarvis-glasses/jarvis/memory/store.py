@@ -63,7 +63,7 @@ class MemoryStore:
         self.db_path = Path(db_path)
         self.media_dir = Path(media_dir) if media_dir else self.db_path.parent / "media"
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         if str(db_path) != ":memory:":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(db_path), check_same_thread=False)
@@ -103,6 +103,10 @@ class MemoryStore:
             return int(rowid)
 
     def add_image(self, jpeg: bytes, caption: str, data: dict | None = None, source: str = "glasses") -> int:
+        with self._lock:
+            return self._add_image(jpeg, caption, data, source)
+
+    def _add_image(self, jpeg: bytes, caption: str, data: dict | None, source: str) -> int:
         sha = hashlib.sha256(jpeg).hexdigest()
         existing = self._db.execute("SELECT id FROM items WHERE sha256=?", (sha,)).fetchone()
         if existing:
@@ -111,9 +115,27 @@ class MemoryStore:
         folder = self.media_dir / f"{ts.tm_year:04d}" / f"{ts.tm_mon:02d}"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{sha[:16]}.jpg"
-        path.write_bytes(jpeg)
-        return self.remember(caption or "תמונה", kind="image", data=data, source=source, image_path=str(path),
-                             sha256=sha)
+        # Publish a complete file even if a different process also saw a cache miss.
+        from tempfile import NamedTemporaryFile
+        with NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            pending = Path(tmp.name)
+            try:
+                tmp.write(jpeg)
+                tmp.close()
+                pending.replace(path)
+            finally:
+                tmp.close()
+                pending.unlink(missing_ok=True)
+        try:
+            return self.remember(caption or "תמונה", kind="image", data=data, source=source,
+                                 image_path=str(path), sha256=sha)
+        except sqlite3.IntegrityError:
+            row = self._db.execute("SELECT id, image_path FROM items WHERE sha256=?", (sha,)).fetchone()
+            if row is None:
+                raise
+            if row["image_path"] and row["image_path"] != str(path):
+                path.unlink(missing_ok=True)
+            return int(row["id"])
 
     def forget(self, item_id: int) -> bool:
         with self._lock, self._db:
