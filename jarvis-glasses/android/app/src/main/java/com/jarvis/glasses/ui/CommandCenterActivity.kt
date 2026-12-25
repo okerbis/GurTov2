@@ -409,6 +409,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "reminders" -> {
                 val next = open.filter { it.needsAlarm }.minByOrNull { it.due!! }
                 describe(id, "Reminders", when {
+                    next?.fromMessage == true -> "Personal reminder. Check your reminders list."
                     next != null -> "Next: ${next.title}, ${CcModel.when_(next.due!!).lowercase()}." + if (open.size > 1) " ${open.size} open in all." else ""
                     open.isNotEmpty() -> "${open.size} open, sir. Check the list for outstanding items."
                     else -> "No reminders set. Say \"remind me in ten minutes to…\", or add one here."
@@ -559,9 +560,20 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 "read" -> NotificationCenter.markRead(listOf(row))
             }
             "reminders" -> row.removePrefix("r").toLongOrNull()?.let { rid ->
-                ReminderAlarms.cancel(this, rid)
-                if (id == "done") JarvisCore.reminders.setDone(rid) else JarvisCore.reminders.delete(rid)
-                refresh()
+                if (id.startsWith("retime:")) {
+                    val deadline = id.substringAfter(':').toLongOrNull() ?: return
+                    choose("מתי להזכיר מהזמן הנוכחי?", listOf("בעוד 10 דקות" to 10, "בעוד חצי שעה" to 30,
+                        "בעוד שעה" to 60, "בעוד שעתיים" to 120)) { minutes ->
+                        if (JarvisCore.pendingConfirm == null) {
+                            openTab("command")
+                            JarvisCore.changeReminderFromList(rid, deadline, minutes)
+                        }
+                    }
+                } else if (id == "done" || id == "delete") {
+                    ReminderAlarms.cancel(this, rid)
+                    if (id == "done") JarvisCore.reminders.setDone(rid) else JarvisCore.reminders.delete(rid)
+                    refresh()
+                }
             }
             "memory" -> if (id == "forget") row.removePrefix("m").toLongOrNull()?.let { mid ->
                 // The PC asks for confirmation (memory.forget is gated) and the approval shows on the Command Center.
@@ -685,8 +697,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                     4 -> field("blocked","מילים פרטיות","הפרד בפסיקים. התאמה חלקית מספיקה כדי לא להקריא את ההודעה. אפשר לנסות עם המילה חלב.")
                     5 -> AlertDialog.Builder(this,DIALOG).setTitle("פירוש בקשות עקיפות")
                         .setMessage("רק אחרי ״על מה זה?״ יעברו למחשב המצומד מילות הקשר מתוך רשימה מוגבלת. שם המוצר מוחלף ב״מוצר״. המחשב משתמש במודל מקומי בלבד. אם יש ספק, התוכן נשאר חסוי.")
-                        .setPositiveButton("הפעלה") { _, _ -> p.edit().putBoolean("localModel",true).apply() }
-                        .setNegativeButton("כיבוי") { _, _ -> p.edit().putBoolean("localModel",false).apply() }.show()
+                        .setPositiveButton("הפעלה") { _, _ -> core.clearFollowup(); p.edit().putBoolean("localModel",true).apply() }
+                        .setNegativeButton("כיבוי") { _, _ -> core.clearFollowup(); p.edit().putBoolean("localModel",false).apply() }.show()
                     6 -> field("contact","השם של אשתי","הקלד את השם בדיוק כפי שמופיע בהתראה אישית מוואטסאפ. השם הוא מסנן בלבד. צריך לאפשר בנפרד גישה להתראות.")
                     7 -> field("group","שם קבוצה","הקלד שם מדויק של קבוצה אחת. רק השם יוקרא, תוכן הקבוצה נשאר חסוי.")
                     8 -> AlertDialog.Builder(this,DIALOG).setTitle("גישה להתראות למכשיר הזה")

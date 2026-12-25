@@ -49,6 +49,10 @@ object CalendarSource {
 data class Reminder(val id: Long, val title: String, val due: Long?, val created: Long, val done: Boolean, val kind: String,
                     val posted: Boolean = false) {
     val needsAlarm: Boolean get() = due != null && !posted && !done
+    val fromMessage: Boolean get() = kind == "followup"
+    fun ready(now: Long): Boolean = needsAlarm && due!! <= now
+    internal fun matches(ref: ReminderConversation.Ref, now: Long): Boolean =
+        id == ref.id && due == ref.due && needsAlarm && ref.due > now
 }
 
 /** Reminders and tasks in the local database; alarms are re-created from here after a reboot. */
@@ -56,6 +60,26 @@ class ReminderStore(private val db: LocalDb) {
     fun add(title: String, due: Long?, kind: String): Long = db.writableDatabase.insert("reminders", null, ContentValues().apply {
         put("title", title); put("due", due); put("created", System.currentTimeMillis()); put("kind", kind)
     })
+
+    /** Compare the original row and deadline. A stale button cannot edit a fired or replaced alarm. */
+    internal fun change(ref: ReminderConversation.Ref, newDue: Long?, arm: () -> Unit): Boolean {
+        val sql = db.writableDatabase
+        sql.beginTransaction()
+        try {
+            val now = System.currentTimeMillis()
+            if (get(ref.id)?.matches(ref, now) != true || (newDue != null && newDue <= now)) return false
+            val changed = sql.update("reminders", ContentValues().apply {
+                if (newDue == null) put("done", 1) else put("due", newDue)
+            }, "id = ? AND due = ? AND posted = 0 AND done = 0",
+               arrayOf(ref.id.toString(), ref.due.toString()))
+            if (changed != 1) return false
+            arm()
+            sql.setTransactionSuccessful()
+            return true
+        } finally {
+            sql.endTransaction()
+        }
+    }
 
     fun get(id: Long): Reminder? = query("id = ?", arrayOf(id.toString())).firstOrNull()
     fun open(): List<Reminder> = query("done = 0", null)
@@ -95,15 +119,21 @@ object ReminderAlarms {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     fun schedule(c: Context, id: Long, at: Long, action: String = ACTION) {
-        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        runCatching { arm(c, id, at, action) }
+    }
+
+    /** A replacement uses the same PendingIntent. Do not cancel the old alarm first. */
+    internal fun arm(c: Context, id: Long, at: Long, action: String = ACTION): Boolean {
+        val am = checkNotNull(c.getSystemService(AlarmManager::class.java))
         val p = pi(c, id, action)
         if (exact(c)) {
             try {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-                return
+                return true
             } catch (_: SecurityException) { /* access changed while scheduling */ }
         }
         am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, p)
+        return false
     }
 
     fun cancel(c: Context, id: Long, action: String = ACTION) {
@@ -178,8 +208,10 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ReminderAlarms.ACTION -> {
                 val r = JarvisCore.reminders.get(intent.getLongExtra("id", 0)) ?: return
-                if (!r.needsAlarm) return
-                if (ReminderAlarms.post(c, r.id.toInt(), "Reminder", r.title)) {
+                // A previously delivered PendingIntent can race a user correction.
+                if (!r.ready(System.currentTimeMillis())) return
+                val line = if (r.fromMessage) "יש לך תזכורת אישית. פתח את רשימת התזכורות." else r.title
+                if (ReminderAlarms.post(c, r.id.toInt(), "Reminder", line)) {
                     JarvisCore.reminders.markPosted(r.id)
                 }
                 JarvisCore.reminderFired(r)

@@ -56,4 +56,15 @@ class FollowupTest {
         assertEquals(listOf("Hi","קן"),SpeechRuns.split("Hiקן"))
         assertEquals(listOf("מְשׁפָּחָה 2"),SpeechRuns.split("מְשׁפָּחָה 2"))
     }
+
+    @Test fun rePostsAndCollisionsAreDistinct() {
+        val w = AlertWindow()
+        assertEquals(AlertWindow.Decision.IGNORE,w.accept("one",1,90_001,milk))
+        assertEquals(AlertWindow.Decision.ACCEPT,w.accept("one",90_000,90_001,milk))
+        assertEquals(AlertWindow.Decision.IGNORE,w.accept("one",90_000,90_002,milk))
+        assertEquals(AlertWindow.Decision.AMBIGUOUS,w.accept("two",90_000,90_002,milk))
+        assertEquals(AlertWindow.Decision.AMBIGUOUS,w.accept("one",90_000,90_002,MessageFollowup.PRIVATE))
+        assertEquals(AlertWindow.Decision.IGNORE,w.accept("one",99_999,90_002,milk))
+        assertEquals(AlertWindow.Decision.ACCEPT,w.accept("two",90_003,90_005,milk))
+    }
 }

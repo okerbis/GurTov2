@@ -59,8 +59,28 @@ for (const [w,h,fold] of [[412,1006],[360,640],[320,360],[800,400],[412,1006,'ha
   el.ask.value='טיימר לחמש דקות';
   el.askForm.events.submit({preventDefault(){}});
   assert.equal(messages.pop().text,el.ask.value || 'טיימר לחמש דקות');
+  const follow=[{id:'follow.add:12',label:'הוסף חלב'}, {id:'follow.hour:12',label:'בעוד שעה'},
+                {id:'follow.dismiss:12',label:'לא עכשיו'}];
+  cc.apply({phase:'idle',actions:follow});
+  assert.equal(el.actions.children.length,3);
+  for (let i=0;i<3;i++) {
+    const b=el.actions.children[i];
+    assert.equal(b.textContent,follow[i].label);
+    b.click(); assert.equal(messages.pop().id,follow[i].id);
+  }
+  cc.apply({tab:'reminders',page:{id:'reminders',back:true,title:'Reminders',rows:[
+     {id:'r5',name:'Test',line:'Future',acts:[{id:'retime:7000',label:'שינוי זמן'},
+       {id:'done',label:'סיום'},{id:'delete',label:'מחיקה',danger:true}]}]}});
+  el.rows.children[0].children[0].click();
+  const options=el.rows.children[0].children[1].children;
+  assert.equal(options.length,3);
+  options[0].click();
+  const action=messages.pop();
+  assert.equal(action.id,'retime:7000'); assert.equal(action.row,'r5'); assert.equal(action.page,'reminders');
+  cc.apply({tab:'command',page:null,actions:[]});
+  assert.ok(el.actions.hidden);
   cc.apply({phase:'notice',actions:[{id:'confirm.yes',label:'אישור'},{id:'confirm.no',label:'ביטול'}]});
   assert.ok(!el.actions.hidden && el.quick.hidden && el.typeBtn.hidden);
   el.actions.children[1].click(); assert.equal(messages.pop().id,'confirm.no');
 }
-console.log('PASS: 5 geometries, 20 tools, filters, countdown, input, confirmation and cancellation');
+console.log('PASS: 5 geometries, 20 tools, filters, countdown, input, contextual actions, retiming, confirmation and cancellation');

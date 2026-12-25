@@ -1,5 +1,20 @@
 # Test report
 
+## 2026-12-25 · Combined trial 0.6.3
+
+* 495 Python tests passed, one Kokoro model test skipped without local weights. One anyio deprecation
+  warning. Offline check_agent passed, including loopback TLS and a simulated desktop and phone.
+  Eight new correction cases initially failed. Regression coverage includes Hebrew cues, indirect speech,
+  refusal of a second prompt, reconnect, device isolation and queued job deduplication.
+* Android Daily (11) built with Gradle --offline -PjarvisDaily=true :app:testStagingUnitTest
+  :app:assembleStaging -x :app:lintVitalStaging. All 183 JVM tests passed including 500 stale card changes.
+  Vital lint was excluded because its dependency was unavailable offline. APK v2 certificate matched
+  0.6.1. Checked zipalign, manifest, DEX classes and packaged web assets.
+* node tools/check_daily_ui.cjs passed five simulated geometries and 20 tools. python tools/check_reminder_sql.py
+  passed host SQLite checks of the phone schema, stale updates, rollback, reopen and cancellation.
+* Real Windows, models, speech, WhatsApp delivery, Android alarms, WebView rendering, Bluetooth and recording
+  remain unverified. No firmware or pairing changes.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 * The combined Daily and audit baseline ran 360 passes and one Kokoro skip. The first six new cases failed

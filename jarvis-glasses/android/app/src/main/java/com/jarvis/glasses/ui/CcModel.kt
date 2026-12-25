@@ -100,6 +100,7 @@ object CcModel {
         val open = JarvisCore.reminders.open()
         val next = open.filter { it.needsAlarm }.minByOrNull { it.due!! }
         o.put("reminders", label(if (next != null) "Reminders" else "Reminders", when {
+            next?.fromMessage == true -> "אישי · ${hm.format(Date(next.due!!))}"
             next != null -> "${next.title.take(14)} · ${hm.format(Date(next.due!!))}"
             open.isNotEmpty() -> "${open.size} open"
             else -> "None set"
@@ -360,7 +361,12 @@ object CcModel {
                     else -> when_(r.due)
                 },
                 r.title, attention = r.due != null && r.due < System.currentTimeMillis(),
-                acts = listOf(CcAction("done", "Done"), CcAction("delete", "Delete", true)))
+                acts = buildList {
+                    if (r.needsAlarm && r.due!! > System.currentTimeMillis())
+                        add(CcAction("retime:${r.due}", "שינוי זמן"))
+                    add(CcAction("done", "סיום"))
+                    add(CcAction("delete", "מחיקה", true))
+                })
         }
         return page("reminders", "Reminders", rows, back = true, tabOf = "command")
     }

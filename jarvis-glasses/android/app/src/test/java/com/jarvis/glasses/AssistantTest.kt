@@ -150,4 +150,17 @@ class AssistantTest {
         assertEquals("Send?", a.view.reply)
         assertEquals(buttons,a.view.actions)
     }
+
+    @Test fun expiredCardHidesPrivateContentWithoutOverwritingAnApproval() {
+        a.local("הודעות", "synthetic item", false, actions=listOf(CcAction("follow.add:4","add")))
+        a.expireFollowup()
+        assertTrue(a.view.actions.isEmpty() && a.view.reply.isEmpty())
+        a.local("תזכורות","saved",false,actions=listOf(CcAction("follow.cancel:8","cancel"),CcAction("r.list","list")))
+        a.expireFollowup()
+        assertEquals(listOf("r.list"), a.view.actions.map { it.id })
+        a.confirmNeeded("approval",listOf(CcAction("confirm.no","decline")))
+        a.expireFollowup()
+        assertEquals("approval",a.view.reply)
+        assertEquals("confirm.no",a.view.actions.single().id)
+    }
 }

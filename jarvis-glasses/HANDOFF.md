@@ -1,5 +1,26 @@
 # Handoff
 
+## 2026-12-25 · Combined trial 0.6.3
+
+The PC 0.6.3 archive supersedes the previous PC recommendation for testing conversational corrections.
+Extract separately, run CHECK_AGENT.cmd, then stop the old server and use VOICE_SERVER.cmd.
+Ported the PC work and tests from claude/jarvis-agent-capabilities de7886c. Explicit corrections
+can reissue an app, file search or screen move within 15 minutes. Each runs fresh policy checks.
+Try opening Chrome, correcting to Spotify and declining the second prompt. This does not undo Chrome.
+Daily excludes JarvisNotificationService. Keep DailyMessageService and the bounded follow-up path below.
+Do not copy full notification bodies into reminders. Daily still works with the previous PC build.
+
+## 2026-12-25 · Android Daily 0.6.3 (11)
+
+The Android update is standalone. PC 0.6.2 remains compatible. See [phone guide](docs/PHONE_ASSISTANT.md).
+This is a narrow R-C1/R-C2 trial. A known grocery from the latest eligible alert can become a phone
+reminder or a shopping-list entry. Each action needs an explicit choice. Corrections operate on the
+same unposted row. A reminder may also be edited manually from the phone list. Fields to check later
+are actual Android alarm timing, notification channel access, lock screen privacy, talkback, live
+WhatsApp updates and mixed-language speech. Do not change the signing identity, pairing or firmware.
+The app handles phone reminders before reaching the PC. The prior PC command examples target the PC
+protocol and are not a guarantee that the phone forwards the same wording.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 Use the new PC folder and existing Daily app. Run CHECK_AGENT.cmd, then stop the previous server and run

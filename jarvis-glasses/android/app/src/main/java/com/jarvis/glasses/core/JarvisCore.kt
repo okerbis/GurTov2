@@ -6,6 +6,8 @@ import com.jarvis.glasses.vision.GlassesColour
 import android.content.Context
 import com.jarvis.glasses.assist.Daily
 import com.jarvis.glasses.assist.LocalTimer
+import com.jarvis.glasses.assist.ReminderConversation
+import com.jarvis.glasses.assist.ReminderConversation.Choice
 import com.jarvis.glasses.assist.PhoneRequest
 import com.jarvis.glasses.assist.Daily.Op
 import com.jarvis.glasses.assist.Memory
@@ -293,6 +295,7 @@ object JarvisCore {
             }
             is Incoming.ConfirmRequest -> {
                 note("אישור נדרש (${m.risk}): ${m.summary}")
+                clearFollowup()
                 pendingConfirm = m
                 assistant.confirmNeeded(m.summary, listOf(CcAction("confirm.yes", "אישור"), CcAction("confirm.no", "ביטול", true)))
                 val left = (m.expiresAt * 1000 - System.currentTimeMillis()).toLong().coerceIn(1_000, 300_000)
@@ -318,13 +321,15 @@ object JarvisCore {
         if (t.isEmpty()) return
         if (pendingConfirm != null) return
         if (MessageFollowup.isQuestion(t)) { answerFollowup(); return }
-        if (suggested != null) {
-            when (com.jarvis.glasses.voice.Hebrew.normalize(t)) {
-                "כן תוסיף","כן תוסיף לרשימה","תוסיף את זה לרשימה" -> { followAction("follow.add"); return }
-                "לא","לא עכשיו","אל תוסיף" -> { followAction("follow.dismiss"); return }
-            }
-            suggested = null
+        dialogue.input(t, nowMs())?.let { choice ->
+            followSerial++
+            recentMessage.clear()
+            handleChoice(choice)
+            return
         }
+        // Invalidate pending hint responses on any unrelated turn.
+        followSerial++
+        recentMessage.clear()
         PhoneRequest.parse(t)?.let { handlePhone(it); return }
         if (t.startsWith("השווה מחירים ") || t.startsWith("תשווה מחירים ")) {
             val offers = t.substringAfter("מחירים ")
@@ -482,18 +487,17 @@ object JarvisCore {
             return true
         }
         ReminderParser.parse(t, System.currentTimeMillis())?.let { r ->
-            val id = reminders.add(r.title, r.dueAt, if (r.task) "task" else "reminder")
-            val text = if (r.dueAt == null) "Added to your tasks: ${r.title}." else {
-                ReminderAlarms.schedule(app, id, r.dueAt)
-                val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(r.dueAt))
-                val day = if (java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.UK).let { f -> f.format(java.util.Date(r.dueAt)) != f.format(java.util.Date()) }) " tomorrow" else ""
-                if (!ReminderAlarms.canPost(app)) "Saved in Reminders, sir. Phone alerts are blocked. Please enable notifications."
-                else "Very well, sir. I'll remind you to ${r.title}$day at $time" + if (ReminderAlarms.exact(app)) "." else ", timing may vary. Allow exact alarms in Settings for precise timing."
+            if (r.dueAt != null) saveLocalReminder(r.title, r.dueAt, if (r.task) "task" else "reminder")
+            else {
+                val saved = reminders.add(r.title, null, "task") > 0
+                val text = if (saved) "נוסף למשימות ללא שעה. " + r.title else "המשימה לא נשמרה."
+                phoneNotice(text, if (saved) "Task saved without a time." else "The task wasn't saved.", listAction)
+                dataChanged()
             }
-            conversation.add("jarvis", text)
-            assistant.local(t, text, speak && voice.canSpeak(text), "reminders")
-            if (speak) say(text, personal = true)
-            dataChanged()
+            return true
+        }
+        if (ReminderParser.isReminderRequest(t)) {
+            phoneNotice("מה להזכיר לך ומתי?", "What should I remind you about, and when?")
             return true
         }
         if (BRIEFING.containsMatchIn(t)) { briefing(t); return true }
@@ -523,7 +527,7 @@ object JarvisCore {
         val zone = java.time.ZoneId.systemDefault()
         worker.execute {
             val events = CalendarSource.events(app, now - 3_600_000, now + 86_400_000)
-            val rem = reminders.open().map { it.title to it.due }
+            val rem = reminders.open().map { (if (it.fromMessage) "Personal reminder" else it.title) to it.due }
             val waiting = NotificationCenter.repo.recent(50, includeDismissed = false).filter { !it.read }
             main.post {
                 val g = glasses
@@ -574,6 +578,11 @@ object JarvisCore {
     fun reminderFired(r: Reminder) {
         dataChanged()
         if (!ReminderAlarms.audible()) return
+        if (r.fromMessage) {
+            if (!assistant.busy && pendingConfirm == null)
+                phoneNotice("יש לך תזכורת אישית. הפרטים ברשימת התזכורות.", "You have a personal reminder.", listAction)
+            return
+        }
         assistant.notice("reminders", "Reminder", "", r.title,
             listOf(CcAction("r.snooze:${r.id}", "In 10 minutes"), CcAction("r.list", "All reminders")))
         val line = "A reminder, sir: ${r.title}"
@@ -626,19 +635,21 @@ object JarvisCore {
     private val recentMessage = MessageFollowup()
     private var followSerial = 0
     private var demoMessage = false
-    private var suggested: Pair<String,Long>? = null
+    private val dialogue = ReminderConversation()
     private fun nowMs() = android.os.SystemClock.elapsedRealtime()
     internal fun clearFollowup() {
         followSerial++
         recentMessage.clear()
-        suggested = null
+        dialogue.clear()
+        if (initialized) assistant.expireFollowup()
     }
 
     /** These lines use only the Android TTS engine, with a generic fallback if Hebrew is missing. */
     private fun phoneNotice(text: String, english: String, vararg buttons: CcAction) {
         val line = if (speech.canSpeak(text)) text else english
         val aloud = prefs.speakReplies && speech.canSpeak(line)
-        assistant.local("הודעות", text, aloud, actions = buttons.toList())
+        val heading = if (buttons.any { it.id == "r.list" }) "תזכורות" else "הודעות"
+        assistant.local(heading, text, aloud, actions = buttons.toList())
         if (aloud) speech.speak(line)
     }
 
@@ -653,7 +664,7 @@ object JarvisCore {
         if (demo || demoMessage) clearFollowup()
         demoMessage = demo
         val serial = ++followSerial
-        suggested = null
+        dialogue.clear()
         recentMessage.remember(meaning,nowMs())
         main.postDelayed({ if (serial == followSerial) clearFollowup() }, MessageFollowup.TTL)
         val intro = when {
@@ -663,25 +674,30 @@ object JarvisCore {
         }
         val fallback = if (group == null) "A message from your wife." else "A group message. Check your phone."
         phoneNotice(if (demo) "הדגמה. $intro" else intro, if (demo) "Demo. $fallback" else fallback,
-            CcAction("follow.ask","על מה זה?"))
+            CcAction("follow.ask:$serial","על מה זה?"))
     }
 
     private fun answerFollowup() {
         if (pendingConfirm != null) return
         val m = recentMessage.take(nowMs())
+        dialogue.clear()
+        val serial = ++followSerial
         if (m == null || (!demoMessage && !DailyMessageService.connected)) {
             phoneNotice("אין הודעה חדשה שאפשר לסכם. בדוק בטלפון.", "There is no recent alert to summarize.")
             return
         }
-        val serial = followSerial
         fun finish(result: MessageFollowup.Meaning) {
             if (serial != followSerial || pendingConfirm != null) return
             val product = result.product
             if (product == null) phoneNotice(result.title,"Please check your phone.")
             else {
-                suggested = product to (nowMs()+30_000L)
-                phoneNotice(result.title+" להוסיף לרשימת הקניות?", "Please check your phone.",
-                    CcAction("follow.add","הוסף $product"),CcAction("follow.dismiss","לא עכשיו"))
+                dialogue.offer(product, nowMs())
+                val generation = dialogue.generation
+                main.postDelayed({
+                    if (generation == dialogue.generation) { dialogue.clear(); assistant.expireFollowup() }
+                }, ReminderConversation.OFFER_MS)
+                phoneNotice(result.title + " להוסיף לרשימה או להזכיר לך?", "Add to your list or set a reminder?",
+                    followButton("add","הוסף $product"), followButton("hour","בעוד שעה"), followButton("dismiss","לא עכשיו"))
             }
         }
         if (m.hint == null) { finish(m); return }
@@ -704,23 +720,94 @@ object JarvisCore {
         },12_000L)
     }
 
+    private val listAction = CcAction("r.list", "תזכורות")
+    private fun followButton(name: String, label: String, danger: Boolean = false) =
+        CcAction("follow.$name:" + dialogue.generation, label, danger)
+
     internal fun followAction(id: String) {
         if (pendingConfirm != null) return
-        when (id) {
-            "follow.ask" -> answerFollowup()
-            "follow.add" -> {
-                val item = suggested
-                clearFollowup()
-                if (item == null || nowMs() > item.second) phoneNotice("האישור פג. לא שיניתי את הרשימה.", "Approval expired.")
-                else {
-                    val (next, reply) = prefs.shopping.command("תוסיף ${item.first} לרשימת הקניות") ?: return
-                    prefs.shopping = next
-                    phoneNotice(reply,"Shopping list updated.",CcAction("shopping","רשימת קניות"))
-                    dataChanged()
-                }
-            }
-            "follow.dismiss" -> { clearFollowup(); phoneNotice("הרשימה נשארה כפי שהיא.", "No change.") }
+        if (id.startsWith("follow.ask:")) {
+            if (id == "follow.ask:$followSerial") answerFollowup()
+            return
         }
+        if (id.substringAfterLast(':').toLongOrNull() != dialogue.generation) return
+        handleChoice(dialogue.button(id, nowMs()))
+    }
+
+    private fun handleChoice(choice: Choice) {
+        when (choice) {
+            is Choice.Add -> {
+                val (next, line) = prefs.shopping.command("תוסיף "+choice.product+" לרשימת הקניות") ?: return
+                prefs.shopping = next
+                phoneNotice(line, "Check the shopping list.", CcAction("shopping","רשימת קניות"))
+                dataChanged()
+            }
+            is Choice.Create -> saveLocalReminder("להביא " + choice.product,
+                System.currentTimeMillis() + choice.seconds * 1000L, "followup")
+            is Choice.Move -> changeLocalReminder(choice.ref, System.currentTimeMillis() + choice.seconds * 1000L)
+            is Choice.Cancel -> changeLocalReminder(choice.ref, null)
+            Choice.Dismiss -> phoneNotice("לא שיניתי דבר.", "No change.")
+            Choice.Stale -> phoneNotice("אין בקשה עדכנית שאפשר לשנות. ציין שוב את הפריט או פתח תזכורות.",
+                "Please specify the item again.", listAction)
+            Choice.InvalidTime -> phoneNotice("ציין זמן אחד, למשל בעוד חצי שעה.", "Please give one time.")
+            Choice.ListPhone -> {
+                val count = reminders.open().size
+                phoneNotice("בטלפון יש $count משימות ותזכורות פתוחות. אפשר לנהל אותן ברשימה.",
+                    "You have $count open items on this phone.", listAction)
+            }
+        }
+    }
+
+    private fun saveLocalReminder(title: String, due: Long, kind: String) {
+        val id = runCatching { reminders.add(title, due, kind) }.getOrDefault(-1L)
+        val precise = if (id > 0) runCatching { ReminderAlarms.arm(app, id, due) }.getOrNull() else null
+        if (precise == null) {
+            if (id > 0) runCatching { reminders.delete(id) }
+            phoneNotice("לא הצלחתי לתזמן תזכורת.", "Could not schedule a reminder.", listAction)
+            return
+        }
+        savedReminder(id, due, precise, false)
+    }
+
+    internal fun changeReminderFromList(id: Long, expectedDue: Long, minutes: Int) {
+        if (pendingConfirm != null || minutes !in 1..1440) return
+        clearFollowup()
+        changeLocalReminder(ReminderConversation.Ref(id, expectedDue), System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    private fun changeLocalReminder(ref: ReminderConversation.Ref, due: Long?) {
+        var precise = false
+        val changed = runCatching {
+            reminders.change(ref, due) {
+                if (due == null) ReminderAlarms.cancel(app, ref.id)
+                else precise = ReminderAlarms.arm(app, ref.id, due)
+            }
+        }.getOrDefault(false)
+        if (!changed) {
+            phoneNotice("לא עדכנתי את התזכורת. בדוק את הרשימה.", "No reminder was changed.", listAction)
+        } else if (due == null) {
+            phoneNotice("התזכורת בוטלה.", "Reminder cancelled.", listAction)
+            dataChanged()
+        } else savedReminder(ref.id, due, precise, true)
+    }
+
+    private fun savedReminder(id: Long, due: Long, precise: Boolean, edited: Boolean) {
+        dialogue.saved(id, due, nowMs())
+        val generation = dialogue.generation
+        main.postDelayed({ if (dialogue.generation == generation) { dialogue.clear(); assistant.expireFollowup() } }, ReminderConversation.EDIT_MS)
+        val sameDay = java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate() ==
+            java.time.LocalDate.now()
+        val fmt = (if (sameDay) "" else "dd/MM ") + if (due - System.currentTimeMillis() < 60_000L) "HH:mm:ss" else "HH:mm"
+        val stamp = java.text.SimpleDateFormat(fmt, java.util.Locale.UK).format(java.util.Date(due))
+        val status = when {
+            !ReminderAlarms.canPost(app) -> " ההתראות חסומות בטלפון." to " Phone notifications are blocked."
+            !precise -> " ייתכן עיכוב בגלל הגדרות השעון." to " Timing may vary."
+            else -> "" to ""
+        }
+        val line = (if (edited) "עדכנתי את התזכורת" else "קבעתי תזכורת") + " ל־$stamp." + status.first
+        val english = (if (edited) "Reminder updated" else "Reminder set") + " for $stamp." + status.second
+        phoneNotice(line, english, followButton("two","בעוד שעתיים"), followButton("cancel","בטל תזכורת",true), listAction)
+        dataChanged()
     }
 
     internal var timerSuggestion = 300

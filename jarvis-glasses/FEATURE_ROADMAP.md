@@ -1,5 +1,10 @@
 # JARVIS — Feature Roadmap (prioritised, post-audit)
 
+## 2026-12-25 · Combined trial 0.6.3
+
+R-C1 now includes explicit PC corrections for launch, file search and screen move. Device-scoped
+in-memory context only. R-C2 on Daily remains limited to eligible products with explicit user approval.
+
 **Date:** 2026-12-24. Derived from `AUDIT_REPORT.md`, `AGENT_ARCHITECTURE.md` and `OSS_RESEARCH.md`. Priority is
 **P0** (do first / safety or correctness) → **P3** (nice to have). Every item names the constraint it must respect.
 **Update 2026-12-25.** The two audit fixes are ported. R-P0.1–3 and R-A1 are implemented. R-B1 is a
@@ -36,6 +41,10 @@ See [trial scope](docs/AGENT_TRIAL.md). The remaining items are planned.
   registered tool via the local model, validated against the registry. "No script per action," same allow-list.
 
 ## P2 — conversation intelligence
+
+Daily 0.6.3 implements a bounded phone-only subset of R-C1 and R-C2. Grocery offers can be added or
+scheduled once. A short correction targets one open, unchanged reminder. See docs/PHONE_ASSISTANT.md.
+Cross-device dialogue, general referents and sending a message remain outside this trial.
 - **R-C1 DialogueState**: named referents ("it/that window/screen two"), **corrections** ("no, I meant…") that
   re-run the previous tool and re-confirm by risk, and first-class **follow-up** questions. Durable across reconnect.
 - **R-C2 Notification follow-ups**: "reply / snooze / remind me" as gated tools on top of `Triage`; text stays data,

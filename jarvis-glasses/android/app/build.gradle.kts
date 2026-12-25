@@ -14,8 +14,8 @@ android {
         applicationId = "com.jarvis.glasses"
         minSdk = 29
         targetSdk = 35
-        versionCode = if (dailyTrial) 10 else 7
-        versionName = if (dailyTrial) "0.6.1" else "0.4.0"
+        versionCode = if (dailyTrial) 11 else 7
+        versionName = if (dailyTrial) "0.6.3" else "0.4.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 

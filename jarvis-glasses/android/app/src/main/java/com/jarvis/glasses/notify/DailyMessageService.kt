@@ -7,7 +7,7 @@ import com.jarvis.glasses.core.JarvisCore
 
 /** Daily has its own opt-in listener. Never enumerate existing notifications, persist bodies or bind Reply actions. */
 class DailyMessageService : NotificationListenerService() {
-    private var lastStamp = -1L
+    private val window = AlertWindow()
     private var lastKey: String? = null
     override fun onListenerConnected() { connected = true }
     override fun onListenerDisconnected() {
@@ -30,10 +30,7 @@ class DailyMessageService : NotificationListenerService() {
         if (!grouped && !MessageFollowup.selected(r,name)) return
         val msg = r.messages.lastOrNull()
         if (msg != null && msg.sender == null) return
-        val stamp = msg?.timestamp?.takeIf { it > 0 } ?: r.postTime
-        if (System.currentTimeMillis() - stamp !in -5000..MessageFollowup.TTL || stamp <= lastStamp) return
-        lastStamp = stamp
-        lastKey = sbn.key
+        val stamp = msg?.timestamp?.takeIf { it > 0 } ?: r.whenTime.takeIf { it > 0 } ?: r.postTime
         val blocked = p.getString("blocked","").orEmpty()
         val forbidden = r.visibilitySecret || r.messages.size > 1 || r.textLines.size > 1 ||
             listOfNotNull(r.title,r.text,r.bigText,r.subText,r.conversationTitle).any {
@@ -41,6 +38,11 @@ class DailyMessageService : NotificationListenerService() {
             }
         val body = msg?.text ?: r.bigText ?: r.text.orEmpty()
         val result = if (grouped) MessageFollowup.PRIVATE else MessageFollowup.describe(body,blocked,forbidden)
+        when (window.accept(sbn.key, stamp, System.currentTimeMillis(), result)) {
+            AlertWindow.Decision.IGNORE -> return
+            AlertWindow.Decision.AMBIGUOUS -> { JarvisCore.clearFollowup(); return }
+            AlertWindow.Decision.ACCEPT -> lastKey = sbn.key
+        }
         JarvisCore.init(this)
         JarvisCore.announceFollowup(result, if (!grouped) null else if (forbidden) "" else group)
     }

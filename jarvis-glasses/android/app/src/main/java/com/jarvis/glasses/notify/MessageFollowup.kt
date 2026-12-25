@@ -25,8 +25,12 @@ internal class MessageFollowup {
         private val request = Regex("""(?:(?:אתה )?(?:תוכל|יכול|אפשר|תצליח) (?:להביא|לקנות|לאסוף)|(?:תביא|תקנה|תאסוף))(?: לי| לנו)? (?:בבקשה )?([א-ת]+)(?: בבקשה)?""")
         private val unsafe = Regex("""דחוף|חשוב|חירום|סוד|קוד|אימות|רפוא|תאונ|משטר|בנק|כסף|חולה|בית חולים|סיסמ|הריון|היריון|פרטי|להסתיר|עכשיו|מיד|ג.?רוויס|ביטל|לא צריך|אל ת|[0-9@:/]|[a-z]""",RegexOption.IGNORE_CASE)
         private val allowed = "אם אתה בדרך הביתה היום יכול תוכל עובר ליד הסופר בסופר בחנות לקנות להביא תביא תקנה תעצור חסר חסרה נגמר נגמרו לנו לי את אין כבר נשאר נשארה רק מעט טיפת שכחנו בבקשה צריך צריכים תוכלי כשאתה חוזר מהמכולת במכולת אהוב שלי מותק אז אולי אפשר למכולת לסופר לבית של יש עוד מה שם מחר מהסופר".split(" ").toSet()
-        fun isQuestion(s: String) = Hebrew.normalize(s).removePrefix("ג׳רוויס ").removePrefix("ג'רוויס ") in
-            setOf("על מה זה","על מה מדובר","מה היא כתבה","מה היא שאלה","מה היא רוצה","מה כתוב בהודעה","מה כתוב שם","מה ההודעה","על מה ההודעה","what is it about","what did she say","what's it about")
+        private val wake = Regex("""^(?:ג'?א?רוויס|(?:hey )?jarvis) """)
+        fun isQuestion(s: String) = Hebrew.normalize(s).replaceFirst(wake,"") in setOf(
+            "על מה זה","על מה מדובר","מה היא כתבה","מה היא כתבה לי","מה היא שאלה","מה היא רוצה",
+            "מה היא אמרה","מה כתוב בהודעה","מה כתוב שם","מה ההודעה","על מה ההודעה",
+            "על מה ההודעה מאשתי","מה אשתי כתבה","מה היא ביקשה","what is it about","what did she say",
+            "what did she write","what's it about","what did she ask")
         fun privateTerm(s: String, blocked: String): Boolean {
             val text = Hebrew.normalize(s)
             return blocked.split(',', '\n',';').map { Hebrew.normalize(it) }.any { it.isNotBlank() && text.contains(it) }
@@ -57,5 +61,26 @@ internal class MessageFollowup {
             if (!r.conversationTitle.isNullOrBlank() && r.conversationTitle.trim() != name) return false
             return (r.title?.trim() == name || (last != null && r.title.isNullOrBlank()))
         }
+    }
+}
+
+/** Compare only notification identity, time and the bounded classifier result. No raw text. */
+internal class AlertWindow {
+    enum class Decision { ACCEPT, IGNORE, AMBIGUOUS }
+    private var lastStamp = -1L
+    private var lastKey: String? = null
+    private var lastKind = 0
+
+    fun accept(key: String, sent: Long, now: Long, meaning: MessageFollowup.Meaning): Decision {
+        if (sent <= 0 || now - sent !in -5_000L until MessageFollowup.TTL || sent < lastStamp)
+            return Decision.IGNORE
+        if (sent == lastStamp) {
+            if (lastKey == key && lastKind == meaning.hashCode()) return Decision.IGNORE
+            return Decision.AMBIGUOUS
+        }
+        lastStamp = sent
+        lastKey = key
+        lastKind = meaning.hashCode()
+        return Decision.ACCEPT
     }
 }

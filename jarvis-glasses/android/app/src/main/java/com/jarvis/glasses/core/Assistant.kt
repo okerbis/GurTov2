@@ -140,6 +140,17 @@ class Assistant(private val scheduler: Scheduler, private val onChange: (Assista
         } else set(AssistantView(Phase.IDLE, "Standing by", DEFAULT_HINT, ask = ask, reply = text, target = target, actions = actions))
     }
 
+    /** Expiry must never replace an intervening confirmation, speech turn or newer card. */
+    internal fun expireFollowup() {
+        if (view.actions.none { it.id.startsWith("follow.") }) return
+        val remaining = view.actions.filterNot { it.id.startsWith("follow.") }
+        if (remaining.isEmpty()) {
+            set(AssistantView())
+        } else {
+            set(view.copy(actions = remaining))
+        }
+    }
+
     fun speechFinished() {
         if (view.phase != Phase.SPEAKING) return
         // After describing a label, keep its actions on screen (as the design does once speech ends).

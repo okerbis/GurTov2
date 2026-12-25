@@ -1,5 +1,19 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-25 · Combined trial 0.6.3
+
+PC correction support from de7886c is integrated with a restricted target set and independent confirmation.
+The separate Full notification path was intentionally excluded. Daily uses a single-use local product
+offer with generic reminder alerts. No automatic message forwarding. See TEST_REPORT.md for coverage.
+
+## 2026-12-25 · Android Daily 0.6.3 (11)
+
+R-C1 and R-C2 are partial. Implemented a single-use grocery offer, phone-local reminder creation,
+bounded edits and cancellation, expiry and invalidation of old action cards, and a manual time menu.
+Local reminders work independently of the PC queue. No new permissions, schema change or subscription.
+Open work includes real device verification, general dialogue referents and a unified task view with
+explicit device ownership. Hardware evidence levels are unchanged.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 Implemented and tested on codex/jarvis-agent-tools-queue. Based on Daily af13866 with the two fixes,

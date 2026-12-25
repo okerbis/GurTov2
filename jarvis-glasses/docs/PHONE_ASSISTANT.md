@@ -1,4 +1,4 @@
-# JARVIS Daily 0.6.1
+# JARVIS Daily 0.6.3
 
 A personal Android trial for an existing paired phone and XK One Pro. Android build command from the
 android directory is `gradle -PjarvisDaily=true :app:assembleStaging :app:testStagingUnitTest`.
@@ -59,6 +59,31 @@ endpoint may classify this hint. The default local model is gemma3:4b. No tool c
 fallback. Any failure, timeout or output other than the exact accepted category leads to a private response.
 This does not provide open-ended summarization. Never depend on the heuristic filter for perfect detection.
 The earlier Full notification archive remains a separate app.
+
+## Local follow-up and correction trial
+
+1. The synthetic milk demo is in Tools, Phone, על מה ההודעה?. It needs neither notification access nor
+   a PC. Ask מה היא כתבה לי? or press על מה זה?. The proposal is local. As in the shopping demo, choosing
+   an action really does change local data. Use בטל תזכורת on the result card to cancel during testing.
+2. Within 30 seconds choose הוסף חלב or בעוד שעה. Alternatively say תזכיר לי בעוד חצי שעה. The offer
+   is consumed once. A separate request with an explicit title always uses that title.
+3. For two minutes after scheduling, say בעצם בעוד שעתיים or תבטל את התזכורת. Time is relative to
+   the correction. Repeated edits use the same database row and alarm identity. The previous
+   deadline is checked again. An unrelated turn, competing alert, lost access or a process restart
+   can end this conversational shortcut. The saved reminder remains on the phone.
+4. Outside the short editing window, open Reminders and expand a future row. שינוי זמן offers 10,
+   30, 60 or 120 minutes from now. The local list is separate from PC jobs. Asking to cancel a
+   numbered reminder routes to phone list management instead of guessing a PC task number.
+5. Android channel settings, alarm permissions, sleep and vendor background restrictions affect timing.
+   Without exact alarm permission the OS may defer delivery. When notifications are blocked the phone
+   reports the saved reminder and the limitation. It is not a guarantee of delivery.
+
+For a message-derived reminder, the local title contains only a fixed action and a known grocery,
+for example להביא חלב. No notification text, contact or conversation ID is copied into the reminder.
+The new alert, automatic speech, home label and briefing use generic wording. Open the reminders list
+for details. Original alert summaries are still shown and may be spoken when explicitly requested.
+The app does not forward these reminder requests to the PC. Speech services have their own privacy
+settings. The existing optional indirect classifier is unchanged.
 
 ## Optional PC server on Windows
 
