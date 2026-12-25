@@ -1,5 +1,19 @@
 # Handoff
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+Use the new PC folder and existing Daily app. Run CHECK_AGENT.cmd, then stop the previous server and run
+VOICE_SERVER.cmd. No need to pair again on the same PC profile. The optional --ollama diagnostic evaluates
+three synthetic queries without taking action. For the scoped workflow, rollback and test phrases see
+[AGENT_TRIAL.md](docs/AGENT_TRIAL.md). The older audit below describes a different branch point.
+
+* Compare against af13866, not the older 943bc31 audit base. Both of Claude's concurrency fixes were ported.
+* Preserve the per-plan grant, strict device-bound boolean approvals, bounded duplicate suppression and the
+  separation of deterministic, resolver, planner, notification and deferred tools.
+* Test a real restart with a neutral reminder, a denied delayed launch, mixed Hebrew and English and the
+  lock screen. Validate actual Windows postconditions (R-A4) before claiming launch success. Next consider
+  R-C1 for explicit clarifying turns and referents. No PR or development branch merge was made.
+
 ## 2026-12-24 · Independent audit & agent design · branch `claude/jarvis-agent-audit` (separate; NOT merged into dev)
 
 An independent QA/security audit + architecture/research pass. **Branch is deliberately separate** from

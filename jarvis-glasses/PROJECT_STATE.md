@@ -1,5 +1,13 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+Implemented and tested on codex/jarvis-agent-tools-queue. Based on Daily af13866 with the two fixes,
+tests, playbooks and design notes from the independent Claude audit ac819f5 ported onto it. Both original
+branches are unchanged. R-P0.1–3, R-A1, and initial R-B1/R-B2 are available in the PC server.
+See [trial limits and field checks](docs/AGENT_TRIAL.md). No Android changes, new dependencies, model
+subscriptions, additional billing, firmware, pairing, signing or evidence-level changes.
+
 ## 2026-12-24 · JARVIS Daily 0.6.1
 
 Implemented on the existing Daily package. The home screen has a video entry point, a local

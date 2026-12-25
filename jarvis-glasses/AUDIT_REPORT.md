@@ -1,5 +1,9 @@
 # JARVIS — Independent QA & Security Audit
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+This is a historical audit snapshot. See [current status](PROJECT_STATE.md), [latest results](TEST_REPORT.md) and [implementation boundaries](docs/AGENT_TRIAL.md) for the subsequent trial.
+
 **Branch:** `claude/jarvis-agent-audit` (based on `943bc31`, the live tip of `claude/happy-cannon-oelf0x` =
 `codex/jarvis-lens-lab-e13c`). This branch is **separate**; it does not overwrite or merge the development branch.
 **Date:** 2026-12-24. **Auditor:** Claude Code (independent review session).

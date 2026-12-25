@@ -1,5 +1,24 @@
 # Test report
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+* The combined Daily and audit baseline ran 360 passes and one Kokoro skip. The first six new cases failed
+  before the fixes, covering no-op deletes, an interleaved image insert, cache saturation and approval scope.
+  Routing regressions covered near-matches and an English volume phrase mistaken for two actions.
+* python -m pytest -q tests -rs ran 467 passes, one skip for missing Kokoro weights and one environment
+  deprecation warning from the anyio pytest plugin. Network tests use real local TLS/WebSockets with simulated
+  devices, providers and desktop actions. Mock model decisions exercise valid, ambiguous, wrong-target,
+  malformed, disallowed and unavailable responses. Live model selection accuracy is unverified.
+* python -m jarvis simulate and python -m tools.check_agent passed. A separate synthetic queue exercise used
+  512 jobs, 512 duplicate IDs, 128 cancellations, two database reopens, intermittent availability and 12
+  competing tick loops. All 384 remaining jobs dispatched once. A fixed seed supplied 10,000 malformed strings
+  to the plan and single-tool parsers. Neither produced any actions.
+* Daily staging Gradle JVM tests passed 168 of 168 with the synthetic AVC fixture and Python contract.
+  node tools/check_daily_ui.cjs passed five simulated geometries and 20 tools. These checks do not render
+  a real Android screen. No APK was rebuilt for this server-only release.
+* Real Windows app control, live Ollama/Claude, phone, microphone, audio, camera, lock screen and Bluetooth
+  were not tested. No device qualification changes. See docs/AGENT_TRIAL.md for physical checks.
+
 ## 2026-12-24 · JARVIS Daily 0.6.1
 
 * Staging build with jarvisDaily=true, code 10. 168 JVM tests passed, including command parsing,

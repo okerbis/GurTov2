@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-24. Derived from `AUDIT_REPORT.md`, `AGENT_ARCHITECTURE.md` and `OSS_RESEARCH.md`. Priority is
 **P0** (do first / safety or correctness) → **P3** (nice to have). Every item names the constraint it must respect.
-Status: all **PLANNED** except the two audit fixes, which are **DONE** on `claude/jarvis-agent-audit`.
+**Update 2026-12-25.** The two audit fixes are ported. R-P0.1–3 and R-A1 are implemented. R-B1 is a
+single-service, one-shot queue with a restricted deferred set. R-B2 is a loopback-only single-tool resolver
+with local clarification on ambiguity. Recurrence, durable dialogue and live hardware validation remain open.
+See [trial scope](docs/AGENT_TRIAL.md). The remaining items are planned.
 
 ## Done in this audit branch
 - **AUDIT-1 fix** — plan grant threaded by value, shared `Session.grant` removed. *(DONE, regression-tested.)*
@@ -12,14 +15,14 @@ Status: all **PLANNED** except the two audit fixes, which are **DONE** on `claud
 ---
 
 ## P0 — correctness & safety hardening (small, server-side, testable)
-- **R-P0.1 Honest no-op results (nit N1).** `memory.forget`/`memory.purge` should say "nothing to forget" when the
+- IMPLEMENTED · **R-P0.1 Honest no-op results (nit N1).** `memory.forget`/`memory.purge` should say "nothing to forget" when the
   store returned `False`/`0`. *Guard:* no behaviour change to successful deletes. ~10 lines + test.
-- **R-P0.2 `add_image` idempotency (nit N2).** Catch `sqlite3.IntegrityError` on the `UNIQUE(sha256)` insert and
+- IMPLEMENTED · **R-P0.2 `add_image` idempotency (nit N2).** Catch `sqlite3.IntegrityError` on the `UNIQUE(sha256)` insert and
   return the existing row. Removes a latent `INTERNAL` error under any future concurrent/cross-thread use.
-- **R-P0.3 Bound `ReplyCache.in_progress` (nit N3).** Evict alongside `done`, or cap. Trivial.
+- IMPLEMENTED · **R-P0.3 Bound `ReplyCache.in_progress` (nit N3).** Evict alongside `done`, or cap. Trivial.
 
 ## P1 — the Tool Registry (foundation for everything general)
-- **R-A1 Capability/Tool Registry** (`AGENT_ARCHITECTURE.md` Layer A). Make `intents`, `planner.PLAN_ACTIONS` and the
+- IMPLEMENTED · **R-A1 Capability/Tool Registry** (`AGENT_ARCHITECTURE.md` Layer A). Make `intents`, `planner.PLAN_ACTIONS` and the
   `run_intent`/`command` dispatch **views over one declarative registry** keyed by `security.policy` risk. Removes the
   hand-synced drift between three lists. *Pure refactor; behaviour identical; big safety + maintainability win.*
 - **R-A4 Post-condition verification (nit N4).** Before a plan's "Done, sir, I opened X and moved the window,"
@@ -27,9 +30,9 @@ Status: all **PLANNED** except the two audit fixes, which are **DONE** on `claud
   success." Needs a Windows run to validate.
 
 ## P1 — personal-assistant core (highest user value)
-- **R-B1 Persistent task queue + worker** (Layer D): local SQLite, single-flight, quota-disciplined, crash-safe
+- TRIAL · **R-B1 Persistent task queue + worker** (Layer D): local SQLite, single-flight, quota-disciplined, crash-safe
   (attempts/idempotency). Unlocks **reminders, timers, scheduled routines, background follow-ups**. No new dependency.
-- **R-B2 Model→single-tool resolver** (Layer B): generalise `model_plan` so un-scripted NL requests map to **one**
+- TRIAL · **R-B2 Model→single-tool resolver** (Layer B): generalise `model_plan` so un-scripted NL requests map to **one**
   registered tool via the local model, validated against the registry. "No script per action," same allow-list.
 
 ## P2 — conversation intelligence

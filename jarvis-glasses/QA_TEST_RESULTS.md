@@ -1,5 +1,9 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+This is a historical audit snapshot. See [current status](PROJECT_STATE.md), [latest results](TEST_REPORT.md) and [implementation boundaries](docs/AGENT_TRIAL.md) for the subsequent trial.
+
 **Branch:** `claude/jarvis-agent-audit` @ base `943bc31`. **Date:** 2026-12-24.
 This file records **actual** results from runs in the audit container, and clearly marks anything **not** run here.
 

@@ -1,5 +1,9 @@
 # JARVIS — Agent Architecture & Capability Design (Audit Tasks 1 & 3)
 
+## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
+
+This is a historical audit snapshot. See [current status](PROJECT_STATE.md), [latest results](TEST_REPORT.md) and [implementation boundaries](docs/AGENT_TRIAL.md) for the subsequent trial.
+
 **Date:** 2026-12-24. **Status: DESIGN / RECOMMENDATION.** Nothing here is implemented except where it says
 "IMPLEMENTED" (only the two audit fixes are). This document proposes how to grow JARVIS from a rule-based command
 router into a **general-purpose, autonomous natural-language agent** *without* weakening any of the safety guards the
