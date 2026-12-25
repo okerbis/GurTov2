@@ -94,3 +94,42 @@ async def test_only_boolean_from_requesting_device(agent):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("הבאתי חלב", "chat"), ("next week", "chat"), ("what is this app?", "chat"),
+    ("מה זה טיימר", "chat"), ("readme file", "chat"), ("תעצור את הטיימר", "chat"),
+    ("תצלם את המסך", "desktop.screenshot"), ("תצלם", "glasses.capture"),
+    ("תצלם תמונה", "glasses.capture"), ("מה זה?", "vision.describe"),
+    ("show me how a camera works", "chat"), ("turn it up", "media.volume_up"),
+    ("next song", "media.next"), ("stop timer", "chat"),
+])
+def test_command_near_misses(text, expected):
+    from jarvis.intents import parse
+    assert parse(text).name == expected
+
+
+def test_catalogue_dispatch_and_model_surface():
+    from jarvis.tools import TOOLS, PLAN_ACTIONS, RULES, NEEDS_PHOTO
+    from jarvis.security import Risk
+    from jarvis.planner import PLANNER_SYSTEM
+    assert {n for n,_ in RULES} == {t.name for t in TOOLS.values() if t.voice or t.photo}
+    for name, spec in TOOLS.items():
+        for attr in [spec.voice, spec.command]:
+            if attr:
+                assert asyncio.iscoroutinefunction(getattr(Agent, attr))
+        assert spec.risk != Risk.FORBIDDEN
+        assert (name in NEEDS_PHOTO) == spec.photo
+        assert (name in PLAN_ACTIONS) == spec.plannable
+        if spec.plannable:
+            assert spec.voice and spec.risk <= Risk.SENSITIVE and spec.describe() in PLANNER_SYSTEM
+    assert not ({"confirm", "claude.ask", "memory.purge", "display.show", "message.intent"} & PLAN_ACTIONS.keys())
+
+
+@pytest.mark.parametrize("item", [
+    {"action": [], "args": {}}, {"action": "window.move", "args":{"screen":True}},
+    {"action":"media.next", "args":False}, {"action":"desktop.open_app", "args":{"app":"   "}},
+])
+def test_bad_model_step_rejects_entire_plan(item):
+    from jarvis.planner import parse_plan
+    assert not parse_plan(json.dumps({"steps":[{"action":"media.next"}, item]}))

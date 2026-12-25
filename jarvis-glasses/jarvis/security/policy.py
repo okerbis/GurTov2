@@ -37,7 +37,13 @@ class Risk(enum.IntEnum):
 
 
 ACTION_RISK: dict[str, Risk] = {
-    # read-only
+    # Local protocol and read-only capabilities
+    "confirm": Risk.SAFE,
+    "hardware.report": Risk.SAFE,
+    "system.date": Risk.SAFE,
+    "system.route": Risk.SAFE,
+    "system.time": Risk.SAFE,
+    "wireless_display": Risk.SAFE,
     "system.status": Risk.SAFE,
     "message.intent": Risk.SAFE,  # redacted classification only, no action or external egress
     "memory.recall": Risk.SAFE,
