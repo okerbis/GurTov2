@@ -85,7 +85,6 @@ class Session:
     glasses: dict[str, Any] = field(default_factory=dict)
     reply_lang: str = ""
     persona: Persona = field(default_factory=Persona)
-    grant: PlanGrant | None = None   # approval of the plan being run, if any
 
 
 def _ordinal(n: int) -> str:
@@ -120,8 +119,11 @@ class Agent:
             s.send = send  # reconnect: keep state, rebind the transport
         return s
 
-    async def _guard(self, s: Session, action: str, summary: str, params: dict | None = None) -> None:
-        await self.gate.authorize(action, summary, params or {}, s.device_id, s.send, grant=s.grant)
+    async def _guard(self, s: Session, action: str, summary: str, params: dict | None = None,
+                     grant: PlanGrant | None = None) -> None:
+        # The plan grant is passed down the call chain, never read from the session: two plans processed
+        # concurrently for one device must not share (or clear) each other's approval. See run_plan.
+        await self.gate.authorize(action, summary, params or {}, s.device_id, s.send, grant=grant)
 
     def lang(self, s: Session) -> str:
         return s.reply_lang or self.reply_language
@@ -242,25 +244,24 @@ class Agent:
         asks = [a for i, st in enumerate(steps) if (a := ask_label(st, en, names.get(i, "")))]
         joined = (", ".join(asks[:-1]) + (", then " if en else " ואז ") + asks[-1]) if len(asks) > 1 else "".join(asks)
         actions = [st.gate_action for st in steps if st.gate_action]
-        s.grant = await self.gate.authorize_plan(actions, p.say("plan.ask", steps=joined), s.device_id, s.send)
+        # The grant is local to this plan and threaded into each step's _guard, so overlapping plans on the
+        # same device cannot consume or clear one another's approval (the old Session.grant slot was shared).
+        grant = await self.gate.authorize_plan(actions, p.say("plan.ask", steps=joined), s.device_id, s.send)
         done, results, failure = 0, [], ""
-        try:
-            for i, st in enumerate(steps):
-                try:
-                    res = await self.run_intent(s, st.intent)
-                except JarvisError as exc:
-                    failure = p.error(exc)
-                    break
-                if res.get("type") == "error":
-                    failure = res.get("speech", "")
-                    break
-                done += 1
-                results.append(res)
-                nxt = steps[i + 1].intent.name if i + 1 < len(steps) else ""
-                if st.intent.name == "desktop.open_app" and nxt == "window.move":
-                    await asyncio.sleep(self.plan_settle_s)   # let the new window appear before moving it
-        finally:
-            s.grant = None
+        for i, st in enumerate(steps):
+            try:
+                res = await self.run_intent(s, st.intent, grant=grant)
+            except JarvisError as exc:
+                failure = p.error(exc)
+                break
+            if res.get("type") == "error":
+                failure = res.get("speech", "")
+                break
+            done += 1
+            results.append(res)
+            nxt = steps[i + 1].intent.name if i + 1 < len(steps) else ""
+            if st.intent.name == "desktop.open_app" and nxt == "window.move":
+                await asyncio.sleep(self.plan_settle_s)   # let the new window appear before moving it
         data = {"planner": source, "done": done, "total": len(steps),
                 "steps": [{"action": st.intent.name, "ok": i < done} for i, st in enumerate(steps)]}
         if failure:
@@ -277,7 +278,8 @@ class Agent:
             return {"type": "capture_request", "purpose": "glasses.capture", "speech": ""}
         return None
 
-    async def run_intent(self, s: Session, intent: Intent, reply_lang: str = "") -> dict[str, Any]:
+    async def run_intent(self, s: Session, intent: Intent, reply_lang: str = "",
+                         grant: PlanGrant | None = None) -> dict[str, Any]:
         n, slots = intent.name, intent.slots
         p = self.p(s, intent.text)
         if n == "confirm.yes" or n == "confirm.no":
@@ -295,12 +297,12 @@ class Agent:
             hits = self.memory.recall(slots.get("text", ""), limit=1)
             if not hits:
                 return reply(p.say("memory.nothing_to_forget"))
-            await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=hits[0].text[:60]), {"id": hits[0].id})
+            await self._guard(s, "memory.forget", p.say("memory.forget.ask", text=hits[0].text[:60]), {"id": hits[0].id}, grant=grant)
             self.memory.forget(hits[0].id)
             return reply(p.say("memory.forgotten"), {"id": hits[0].id})
         if n == "desktop.open_app":
             match = self.desktop.resolve_app(slots["app"])
-            await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.display_en if p.english else match.name), {"target": match.target})
+            await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.display_en if p.english else match.name), {"target": match.target}, grant=grant)
             res = self.desktop.open_app(slots["app"])
             return reply(self.speech(s, res, "app.launching", app=res.get("app_en", res["app"]) if self.en(s) else res["app"]), res)
         if n == "desktop.find_file":
@@ -312,7 +314,7 @@ class Agent:
         if n == "window.move":
             target = slots.get("screen")
             where, where_he = p.where(target)
-            await self._guard(s, "window.move", p.say("window.ask", where=where, where_he=where_he), {"screen": target})
+            await self._guard(s, "window.move", p.say("window.ask", where=where, where_he=where_he), {"screen": target}, grant=grant)
             res = self.desktop.move_window(target, alias=slots.get("screen_alias", ""))
             return reply(self.speech(s, res, "window.moved", screen=res.get("screen")), res)
         if n in MEDIA_INTENTS:

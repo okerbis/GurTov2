@@ -1,0 +1,62 @@
+# JARVIS — Feature Roadmap (prioritised, post-audit)
+
+**Date:** 2026-12-24. Derived from `AUDIT_REPORT.md`, `AGENT_ARCHITECTURE.md` and `OSS_RESEARCH.md`. Priority is
+**P0** (do first / safety or correctness) → **P3** (nice to have). Every item names the constraint it must respect.
+Status: all **PLANNED** except the two audit fixes, which are **DONE** on `claude/jarvis-agent-audit`.
+
+## Done in this audit branch
+- **AUDIT-1 fix** — plan grant threaded by value, shared `Session.grant` removed. *(DONE, regression-tested.)*
+- **AUDIT-2 fix** — WebSocket dedup marker released on cancellation. *(DONE, regression-tested.)*
+- Five reusable `skills/` playbooks; audit/architecture/research/QA docs. *(DONE.)*
+
+---
+
+## P0 — correctness & safety hardening (small, server-side, testable)
+- **R-P0.1 Honest no-op results (nit N1).** `memory.forget`/`memory.purge` should say "nothing to forget" when the
+  store returned `False`/`0`. *Guard:* no behaviour change to successful deletes. ~10 lines + test.
+- **R-P0.2 `add_image` idempotency (nit N2).** Catch `sqlite3.IntegrityError` on the `UNIQUE(sha256)` insert and
+  return the existing row. Removes a latent `INTERNAL` error under any future concurrent/cross-thread use.
+- **R-P0.3 Bound `ReplyCache.in_progress` (nit N3).** Evict alongside `done`, or cap. Trivial.
+
+## P1 — the Tool Registry (foundation for everything general)
+- **R-A1 Capability/Tool Registry** (`AGENT_ARCHITECTURE.md` Layer A). Make `intents`, `planner.PLAN_ACTIONS` and the
+  `run_intent`/`command` dispatch **views over one declarative registry** keyed by `security.policy` risk. Removes the
+  hand-synced drift between three lists. *Pure refactor; behaviour identical; big safety + maintainability win.*
+- **R-A4 Post-condition verification (nit N4).** Before a plan's "Done, sir, I opened X and moved the window,"
+  verify the app is actually running / the window actually moved (on real Windows). Prevents "incorrect claim of
+  success." Needs a Windows run to validate.
+
+## P1 — personal-assistant core (highest user value)
+- **R-B1 Persistent task queue + worker** (Layer D): local SQLite, single-flight, quota-disciplined, crash-safe
+  (attempts/idempotency). Unlocks **reminders, timers, scheduled routines, background follow-ups**. No new dependency.
+- **R-B2 Model→single-tool resolver** (Layer B): generalise `model_plan` so un-scripted NL requests map to **one**
+  registered tool via the local model, validated against the registry. "No script per action," same allow-list.
+
+## P2 — conversation intelligence
+- **R-C1 DialogueState**: named referents ("it/that window/screen two"), **corrections** ("no, I meant…") that
+  re-run the previous tool and re-confirm by risk, and first-class **follow-up** questions. Durable across reconnect.
+- **R-C2 Notification follow-ups**: "reply / snooze / remind me" as gated tools on top of `Triage`; text stays data,
+  secrets stay out of prompts (`SensitiveFilter`).
+- **R-C3 Local semantic recall**: optional Ollama-embedding ranking behind `MemoryStore.recall` (keep SQLite/FTS5 as
+  the store). No hosted memory service. See `OSS_RESEARCH.md §4`.
+
+## P2 — quality infrastructure
+- **R-E1 Agent-trajectory regression**: add **promptfoo** (MIT) with a **local Ollama judge** for persona/prompt
+  regressions, complementing the deterministic pytest goldens. Optional; keep everything offline/free.
+- **R-E2 Hebrew wake-word validation**: measure openWakeWord recall/false-accepts for the Hebrew phrase with the
+  chosen Hebrew TTS; document the **CC-BY-NC-SA-4.0** model-licence (personal-use only) in the repo.
+
+## P3 — bigger bets (evaluate before committing)
+- **R-D1 MCP for JARVIS's own local tools**: expose desktop/media/memory as a **loopback-only, gated** MCP server so
+  the registry has a standard wire format — *never* to widen what the cloud model may call.
+- **R-D2 Computer actions via Claude Code**: only if ever needed, and only through the registry + gate, never by
+  enabling Claude Code's own tools (keep the current hard separation).
+- **R-D3 Full-duplex realtime voice**: revisit LiveKit Agents only if barge-in/streaming voice becomes a goal; today
+  it is too heavy for the phone↔PC WebSocket design.
+
+---
+
+## Sequencing note
+Build **R-A1 (registry)** before R-B2/R-C1 — they all depend on capabilities being data. Ship each with regression
+tests (`skills/regression-testing`) and keep the audit's verified defences green (no paid path, no ungated action, no
+secret in the public repo, notifications never executed as commands, approvals passed by value).

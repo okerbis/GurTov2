@@ -118,7 +118,9 @@ async def test_split_plan_runs_with_one_confirmation(make_agent):
     assert res["speech"] in ("Done, sir: opened Chrome and moved the window to screen 2.",
                              "All done, sir: opened Chrome and moved the window to screen 2. Efficiency itself.")
     assert [d for d in agent.gate.audit if d["decision"] == "plan-approved"]
-    assert s.grant is None                                     # the approval does not outlive the plan
+    # The approval does not outlive the plan: the grant is local to run_plan and is never stored on the
+    # session, so overlapping plans on one device cannot share or clear it (see test_audit_regression.py).
+    assert not hasattr(s, "grant")
 
 
 async def test_plan_reports_partial_failure_honestly(make_agent):

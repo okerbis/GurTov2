@@ -1,5 +1,40 @@
 # Handoff
 
+## 2026-12-24 · Independent audit & agent design · branch `claude/jarvis-agent-audit` (separate; NOT merged into dev)
+
+An independent QA/security audit + architecture/research pass. **Branch is deliberately separate** from
+`claude/happy-cannon-oelf0x`; it was **not** merged or force-pushed over the dev branch. No firmware, pairing,
+Android UI or signing changed.
+
+**Code changes (two safe, server-side fixes, both fail-safe, both regression-tested):**
+* **AUDIT-1** `jarvis/agent.py`: the plan `PlanGrant` is now threaded **by value** through `run_intent`/`_guard`; the
+  shared `Session.grant` field was **removed**. Fixes a race where two overlapping plans on one device could clobber
+  each other's approval (reproduced: 3 vs 2 confirmations). Fails safe — never executes an unapproved action.
+* **AUDIT-2** `jarvis/server/app.py`: `_process` releases the `ReplyCache.in_progress` dedup marker in a `finally:`,
+  so a message cancelled mid-flight (disconnect/shutdown) doesn't pin its id forever and silently drop the resend.
+* `tests/test_audit_regression.py` (21 tests): grant isolation, overlapping-plan confirmation count, cancel-releases-
+  marker, injection-as-data, Hebrew/English/mixed/ambiguous routing, multi-turn context + TTL reset.
+* One existing assertion updated: `test_intelligence.py::test_split_plan_runs_with_one_confirmation` now checks
+  `not hasattr(session, "grant")`.
+
+**New docs (deliverables):** `AUDIT_REPORT.md` (findings + verified defences + nits), `AGENT_ARCHITECTURE.md`
+(tool registry, NL resolver, dialogue state, persistent task queue, personal-assistant design — all DESIGN, grounded
+in the code), `QA_TEST_RESULTS.md` (actual run logs), `OSS_RESEARCH.md` (MCP, Agent Skills, openWakeWord, LiveKit,
+mem0/Letta, promptfoo — licences/fit/cost), `FEATURE_ROADMAP.md` (prioritised). Five reusable `skills/*/SKILL.md`
+playbooks (Claude Code + Codex), pointed to from `AGENTS.md`.
+
+**Verified this session (ACTUAL):** Python **345 passed, 1 skipped** (Kokoro weights absent) · Android
+`:app:testStagingUnitTest` **119 passed, 0 failures** · empirical AUDIT-1 old-vs-new **3 vs 2** confirmations.
+**Not run here:** real Windows desktop control, live Claude Code subscription, Kokoro TTS, glasses/BLE — unchanged by
+this audit; still hand-verify on hardware.
+
+**Headline for the next agent:** the safety architecture is sound — no path found to spend money, escalate privilege,
+run an unapproved tool, or obey a notification as a command. Next highest-value work is `FEATURE_ROADMAP.md` **R-A1
+(Tool Registry)** → **R-B1 (task queue)** → **R-B2 (NL→tool resolver)**. Keep the §6 invariants in
+`AGENT_ARCHITECTURE.md` green. The P0 nits (R-P0.1/2/3) are tiny and safe to pick up first.
+
+---
+
 ## 2026-12-24 · JARVIS Daily 0.6.1
 
 Use the single Daily 0.6.1 APK, code 10. Keep Full and Lens Lab installed. The optional Daily
