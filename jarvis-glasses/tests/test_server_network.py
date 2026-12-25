@@ -372,3 +372,51 @@ async def test_health_endpoint_leaks_nothing_sensitive(stack):
         async with s.get(url(stack, "/api/health"), ssl=aiohttp.Fingerprint(bytes.fromhex(stack.fingerprint))) as r:
             body = await r.json()
     assert set(body) == {"ok", "service", "version"}
+
+
+async def test_durable_reminder_roundtrip_as_data(stack):
+    _, token = issue_token_offline(stack.registry, "phone")
+    packets = asyncio.Queue()
+
+    async def observe(msg):
+        if "task_id" in msg:
+            await packets.put(msg)
+
+    client, runner = await connected_client(stack, token, observe)
+    try:
+        sent = await client.request({"type": "utterance", "text": "תזכיר לי בעוד 1 שניות פתח כרום ואז תשתיק"})
+        assert sent["data"]["state"] == "pending"
+        result = await asyncio.wait_for(packets.get(), 5)
+        assert result["type"] == "reply" and "פתח כרום ואז תשתיק" in result["speech"]
+        assert result["task_id"] == sent["data"]["task_id"]
+        assert not any(c[0] in ("launch", "media") for c in stack.platform.calls)
+        assert not (await client.request({"type": "command", "name":"task.list"}))["data"]["items"]
+        assert not any(s.history for s in stack.agent.sessions.values())
+    finally:
+        await client.stop()
+        runner.cancel()
+
+
+async def test_delayed_launch_requires_fresh_explicit_decision(stack):
+    _, token = issue_token_offline(stack.registry, "phone")
+    stack.agent.gate.auto_approve.add("desktop.open_app")
+    seen = []
+    finished = asyncio.Event()
+
+    async def observe(msg):
+        if msg.get("type") == "confirm_request":
+            seen.append(msg["action"])
+            await client.send({"type":"confirm_response","confirmation_id":msg["confirmation_id"],"approved":False})
+        if "task_id" in msg:
+            finished.set()
+
+    client, runner = await connected_client(stack, token, observe)
+    try:
+        res = await client.request({"type":"utterance", "text":"open chrome in 1 second"})
+        assert res["data"]["state"] == "pending" and not seen
+        await asyncio.wait_for(finished.wait(), 5)
+        assert seen == ["desktop.open_app"]
+        assert not any(c[0] == "launch" for c in stack.platform.calls)
+    finally:
+        await client.stop()
+        runner.cancel()

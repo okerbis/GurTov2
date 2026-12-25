@@ -29,6 +29,7 @@ from ..ai import ChatMessage, ChatRequest
 from ..errors import JarvisError
 from ..persona import is_english
 from ..security.pairing import DeviceRegistry
+from ..tasks import TaskQueue, Job
 from ..voice.speech_out import SpeechService
 
 log = logging.getLogger(__name__)
@@ -117,8 +118,51 @@ class JarvisServer:
         app.router.add_get("/ws", self.ws_handler)
         app.router.add_post("/v1/chat/completions", self.openai_chat)
         app.router.add_get("/v1/models", self.openai_models)
+        app.cleanup_ctx.append(self._queue_context)
         app.on_shutdown.append(self._close_all)
         return app
+
+    async def _queue_context(self, app):
+        queue = TaskQueue(self.agent.memory.db_path.parent / "tasks.sqlite3")
+        self.agent.tasks = queue
+        worker = asyncio.create_task(queue.worker(self._ready, self._dispatch_job))
+        try:
+            yield
+        finally:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            self.agent.tasks = None
+            queue.close()
+
+    def _online(self, device):
+        conn = self.connections.get(device)
+        return (conn is not None and conn.ws is not None and not conn.ws.closed
+                and device in self.agent.sessions
+                and any(d.device_id == device and not d.revoked for d in self.registry.devices()))
+
+    def _ready(self, device):
+        return self._online(device) and not any(p.device_id == device for p in self.agent.gate.pending.values())
+
+    async def _dispatch_job(self, job: Job) -> str:
+        # Bind the prompt to the socket present at dispatch. Never put a stale
+        # approval or a private reminder in a reconnect outbox.
+        ws = self.connections[job.device].ws
+
+        async def send(body):
+            if not self._online(job.device) or self.connections[job.device].ws is not ws:
+                raise ConnectionError("Task device disconnected")
+            await ws.send_json({"v": 1, **body})
+
+        active = self.agent.sessions[job.device]
+        session = Session(job.device, send, reply_lang=active.reply_lang, glasses=active.glasses)
+        try:
+            result = await self.agent.run_job(session, job)
+            state = "done"
+        except JarvisError as exc:
+            result = self.agent.error_reply(session, exc)
+            state = "cancelled" if exc.code == "CONFIRMATION_REJECTED" else "failed"
+        await send({**result, "task_id": job.id, "in_reply_to": f"task-{job.id}"})
+        return state
 
     async def _close_all(self, app: web.Application) -> None:
         """Close client sockets on shutdown so clients reconnect promptly (code 1012 = service restart)."""

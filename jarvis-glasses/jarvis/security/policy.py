@@ -37,6 +37,10 @@ class Risk(enum.IntEnum):
 
 
 ACTION_RISK: dict[str, Risk] = {
+    "task.schedule": Risk.SAFE,
+    "task.list": Risk.SAFE,
+    "task.cancel": Risk.SAFE,
+    "task.remind": Risk.SAFE,
     # Local protocol and read-only capabilities
     "confirm": Risk.SAFE,
     "hardware.report": Risk.SAFE,
@@ -153,13 +157,14 @@ class ConfirmationGate:
             raise permission_denied(action, "forbidden by policy")
 
     async def authorize(self, action: str, summary_he: str, params: dict[str, Any], device_id: str,
-                        ask: Callable[[dict[str, Any]], Awaitable[None]], grant: PlanGrant | None = None) -> None:
+                        ask: Callable[[dict[str, Any]], Awaitable[None]], grant: PlanGrant | None = None,
+                        *, force_prompt: bool = False) -> None:
         """Return when allowed; raise PERMISSION_DENIED when refused, expired or forbidden."""
         self.check_allowed(action)
-        if not self.needs_confirmation(action):
+        if not force_prompt and not self.needs_confirmation(action):
             self._log(action, "auto", device_id, params)
             return
-        if grant is not None and grant.consume(action, self._clock()):
+        if not force_prompt and grant is not None and grant.consume(action, self._clock()):
             self._log(action, "plan-approved", device_id, params)
             return
         loop = asyncio.get_running_loop()

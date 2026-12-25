@@ -28,6 +28,7 @@ from .persona import ENGLISH, Persona, is_english, is_serious
 from .planner import PLANNER_SYSTEM, Step, ask_label, looks_like_actions, parse_plan, split_compound, step_label
 from .security import ConfirmationGate
 from .security.policy import PlanGrant
+from .tasks import Job, TaskQueue, schedule_request, checked
 from .tools import MEDIA_INTENTS, NEEDS_PHOTO, TOOLS
 from .vision import Garment, ImagePipeline, decode_image, encode_jpeg
 from .vision.color import uk
@@ -101,6 +102,7 @@ class Agent:
         self.desktop = desktop
         self.gate = gate
         self.monitor_aliases = monitor_aliases or {}
+        self.tasks: TaskQueue | None = None
         self.sessions: dict[str, Session] = {}
         self.reply_language = reply_language or ENGLISH
         self.ai_health: dict[str, Any] = {}
@@ -144,13 +146,13 @@ class Agent:
             s.reply_lang = str(msg["reply_lang"])[:10]
         try:
             if kind == "utterance":
-                return await self.utterance(s, str(msg.get("text", "")), str(msg.get("reply_lang") or ""))
+                return await self.utterance(s, str(msg.get("text", "")), str(msg.get("reply_lang") or ""), msg.get("id", ""))
             if kind == "image":
                 data = base64.b64decode(msg.get("jpeg_b64", ""), validate=True)
                 return await self.image(s, data, msg.get("purpose", "identify"), msg.get("question"),
                                         msg.get("label"), msg.get("screen"))
             if kind == "command":
-                return await self.command(s, str(msg.get("name", "")), msg.get("args") or {})
+                return await self.command(s, str(msg.get("name", "")), msg.get("args") or {}, msg.get("id", ""))
             if kind == "glasses_status":
                 s.glasses = {k: msg.get(k) for k in ("family", "name", "connected", "battery", "capabilities")}
                 return None
@@ -171,9 +173,17 @@ class Agent:
             err["message_en"] = text
         return {"type": "error", "error": err, "speech": text}
 
-    async def utterance(self, s: Session, text: str, reply_lang: str = "") -> dict[str, Any]:
+    async def utterance(self, s: Session, text: str, reply_lang: str = "", request_id: str = "") -> dict[str, Any]:
         if reply_lang:
             s.reply_lang = reply_lang[:10]
+        # Keep reminder text out of the planner, language model, and conversation history.
+        try:
+            request = schedule_request(text)
+            if request:
+                return await self.command(s, *request, request_id=request_id)
+        except ValueError:
+            return reply("Try ‘remind me in 5 minutes to buy milk’." if self.en(s)
+                         else "נסה למשל ״תזכיר לי בעוד 5 דקות לקנות חלב״.", {"scheduled": False})
         steps = split_compound(text, self.monitor_aliases)
         if steps:
             log.info("plan (split) %s", [st.intent.name for st in steps])
@@ -276,13 +286,17 @@ class Agent:
         return None
 
     async def run_intent(self, s: Session, intent: Intent, reply_lang: str = "",
-                         grant: PlanGrant | None = None) -> dict[str, Any]:
+                         grant: PlanGrant | None = None, *, scheduled: bool = False) -> dict[str, Any]:
         if intent.name == "chat":
             return await self.chat(s, intent.text, reply_lang)
         spec = TOOLS.get(intent.name)
         if not spec or not spec.voice:
             raise ValueError("Unsupported intent")
         self.gate.check_allowed(spec.action)
+        if scheduled and spec.risk:
+            if not spec.deferred or spec.name != "desktop.open_app":
+                raise ValueError("No deferred approval handler")
+            return await self._voice_desktop_open_app(s, intent, None, force_prompt=True)
         return await getattr(self, spec.voice)(s, intent, grant)
 
     async def _voice_confirm_yes(self, s: Session, intent: Intent, grant: PlanGrant | None) -> dict:
@@ -316,11 +330,13 @@ class Agent:
             return reply(p.say("memory.nothing_to_forget"), {"changed": False})
         return reply(p.say("memory.forgotten"), {"id": hits[0].id})
 
-    async def _voice_desktop_open_app(self, s: Session, intent: Intent, grant: PlanGrant | None) -> dict:
+    async def _voice_desktop_open_app(self, s: Session, intent: Intent, grant: PlanGrant | None,
+                                      *, force_prompt=False) -> dict:
         slots = intent.slots
         p = self.p(s, intent.text)
         match = self.desktop.resolve_app(slots["app"])
-        await self._guard(s, "desktop.open_app", p.say("app.ask", app=match.display_en if p.english else match.name), {"target": match.target}, grant=grant)
+        await self.gate.authorize("desktop.open_app", p.say("app.ask", app=match.display_en if p.english else match.name),
+                                  {"target": match.target}, s.device_id, s.send, grant=grant, force_prompt=force_prompt)
         res = self.desktop.open_app(slots["app"])
         return reply(self.speech(s, res, "app.launching", app=res.get("app_en", res["app"]) if self.en(s) else res["app"]), res)
 
@@ -461,7 +477,7 @@ class Agent:
         return reply(self.speech(s, meta, "screenshot.taken"), data)
 
     # -- structured commands from the app UI -------------------------------------------------------------
-    async def command(self, s: Session, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    async def command(self, s: Session, name: str, args: dict[str, Any], request_id: str = "") -> dict[str, Any]:
         spec = TOOLS.get(name)
         if not spec or not spec.command:
             raise JarvisError(code="PROTO_UNKNOWN_COMMAND", message=f"Unknown command {name!r}",
@@ -469,7 +485,64 @@ class Agent:
         if not isinstance(args, dict):
             raise ValueError("Expected command arguments")
         self.gate.check_allowed(spec.action)
-        return await getattr(self, spec.command)(s, name, args)
+        handler = getattr(self, spec.command)
+        if spec.request_key:
+            return await handler(s, name, args, request_id)
+        return await handler(s, name, args)
+
+    def _queue(self) -> TaskQueue:
+        if self.tasks is None:
+            raise JarvisError(code="QUEUE_OFFLINE", message="Task queue offline", message_he="תור המשימות לא זמין.",
+                              action="Start the PC server.")
+        return self.tasks
+
+    async def _command_schedule(self, s: Session, name: str, args: dict, request_id: str) -> dict:
+        if set(args) != {"tool", "args", "delay"}:
+            raise ValueError("Expected tool, args and delay")
+        tool = args["tool"]
+        clean = checked(tool, args["args"])
+        self.gate.check_allowed(TOOLS[tool].action)
+        if tool == "desktop.open_app":
+            self.desktop.resolve_app(clean["app"])  # reject unknown targets before scheduling
+        job = self._queue().enqueue(s.device_id, request_id, tool, clean, args["delay"])
+        data = {"task_id": job.id, "state": job.state, "run_at": job.due}
+        if job.state != "pending":
+            return reply(f"Task {job.id} is already recorded." if self.en(s)
+                         else f"משימה {job.id} כבר נרשמה.", data)
+        due = time.strftime("%d/%m %H:%M:%S", time.localtime(job.due))
+        return reply(f"Task {job.id} scheduled for {due}, PC time." if self.en(s)
+                     else f"משימה {job.id} נקבעה ל־{due} לפי שעון המחשב.", data)
+
+    async def _command_tasks(self, s: Session, name: str, args: dict) -> dict:
+        history = args.get("history") is True
+        jobs = self._queue().list(s.device_id, history)
+        data = {"items": [{"id": j.id, "tool": j.name, "run_at": j.due, "state": j.state} for j in jobs]}
+        if history:
+            return reply("", data, silent=True)
+        if not jobs:
+            return reply("No scheduled tasks." if self.en(s) else "אין משימות מתוזמנות.", data)
+        summary = ", ".join(f"{j.id} ({time.strftime('%d/%m %H:%M:%S', time.localtime(j.due))})"
+                            for j in jobs[:5])
+        return reply((f"{len(jobs)} tasks. " if self.en(s) else f"{len(jobs)} משימות. ") + summary, data)
+
+    async def _command_cancel(self, s: Session, name: str, args: dict) -> dict:
+        key = args.get("id")
+        if type(key) is not int or not 0 < key < 2**63:
+            raise ValueError("Expected a task number")
+        cancelled = self._queue().cancel(s.device_id, key)
+        if not cancelled:
+            return reply("No pending task with that number." if self.en(s)
+                         else "לא נמצאה משימה ממתינה עם המספר הזה.", {"cancelled": False})
+        return reply("Task cancelled." if self.en(s) else "המשימה בוטלה.", {"cancelled": True})
+
+    async def run_job(self, s: Session, job: Job) -> dict:
+        if s.device_id != job.device:
+            raise ValueError("Device mismatch")
+        args = checked(job.name, job.args)
+        self.gate.check_allowed(TOOLS[job.name].action)
+        if job.name == "task.remind":
+            return reply(("Reminder. " if self.en(s) else "תזכורת. ") + args["text"])
+        return await self.run_intent(s, Intent(job.name, args, job.name), scheduled=True)
 
     async def _command_confirm(self, s: Session, name: str, args: dict) -> dict:
         ok = self.gate.resolve(str(args.get("confirmation_id")), args.get("approved"), s.device_id)
@@ -636,8 +709,8 @@ class Agent:
         return reply(self.speech(s, res, "wireless.yes" if sup else "wireless.no" if sup is False
                                  else "wireless.unknown"), res)
 
-    async def _command_utterance(self, s: Session, name: str, args: dict) -> dict:
-        return await self.utterance(s, str(args.get("text", "")), str(args.get("reply_lang") or ""))
+    async def _command_utterance(self, s: Session, name: str, args: dict, request_id: str) -> dict:
+        return await self.utterance(s, str(args.get("text", "")), str(args.get("reply_lang") or ""), request_id)
 
     async def receive_file(self, s: Session, args: dict[str, Any]) -> dict[str, Any]:
         from pathlib import Path

@@ -25,6 +25,7 @@ class ToolSpec:
     schema: tuple[tuple[str, type], ...] = ()
     resolvable: bool = False
     deferred: bool = False
+    request_key: bool = False
 
     @property
     def risk(self) -> Risk:
@@ -269,7 +270,13 @@ _SPECS = (
     ToolSpec("wireless_display", "wireless_display", "Wireless display",
         command="_command_wireless_display"),
     ToolSpec("utterance", "system.route", "Utterance",
-        command="_command_utterance"),
+        command="_command_utterance", request_key=True),
+    ToolSpec("task.schedule", "task.schedule", "Schedule one local task",
+             command="_command_schedule", request_key=True),
+    ToolSpec("task.list", "task.list", "List this device's tasks", command="_command_tasks"),
+    ToolSpec("task.cancel", "task.cancel", "Cancel a pending task", command="_command_cancel"),
+    ToolSpec("task.remind", "task.remind", "Deliver inert reminder text",
+             schema=(("text", str),), deferred=True),
 )
 TOOLS = MappingProxyType({spec.name: spec for spec in _SPECS})
 if len(TOOLS) != len(_SPECS) or any(
