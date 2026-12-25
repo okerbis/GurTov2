@@ -1,5 +1,41 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-25 · Conversation + notification→reminder · branch `claude/jarvis-agent-capabilities` — ACTUAL
+
+Runs in this container, on top of `codex/jarvis-agent-tools-queue`. Everything below is an actual run; anything
+needing hardware is called out as not run.
+
+**Python**
+```
+$ pip install -e ".[dev]"
+$ python -m pytest -q
+483 passed, 1 skipped in ~13s     # stable across repeat runs
+```
+- 1 skipped by design: Kokoro TTS weights absent (`JARVIS_KOKORO_DIR`).
+- New: `tests/test_corrections.py` (9) — bare-arg + full-command corrections, Hebrew "לא, התכוונתי…" not blocked by
+  the veto, window-move re-target, find-file re-query, plain "no"/"לא" left to `confirm.no`, injection remainder
+  refused, stale referent ignored, negated remainder refused.
+- New: `tests/test_qa_integration.py` (7) — multi-turn correction over `agent.handle`, referent survives reconnect,
+  injection turn refused + referent not poisoned, scheduled-reminder round-trip inert (body never in history/planner),
+  duplicate schedule de-dup, burst respects per-device cap + device scope, concurrent ticks dispatch each due job once.
+- Fixed: `test_audit_regression.py` restored `time.time` to the already-patched lambda (self-assignment), leaking a
+  frozen clock into later tests; now captures and restores the original.
+
+**Android**
+```
+$ ./gradlew :app:testStagingUnitTest        # sdk.dir=/opt/android-sdk (local.properties, not committed)
+BUILD SUCCESSFUL
+tests=175 failures=0 errors=0 skipped=2
+```
+- New: `NotificationReminderTest` (7) — builds a reminder from a notification; sensitive and own-outgoing refused;
+  empty-body fallback; long body truncated + whitespace collapsed; delay clamped to [1 min, 7 days].
+
+**NOT run here (needs hardware):** phone reminder alarms actually firing, Windows desktop control, Hebrew/mixed TTS
+*pronunciation* (segmentation is unit-tested via `SpeechRuns.split`; the engine sound is not), glasses/BLE, live
+Claude Code subscription. No code was changed in a way these unit tests cannot cover.
+
+---
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 This is a historical audit snapshot. See [current status](PROJECT_STATE.md), [latest results](TEST_REPORT.md) and [implementation boundaries](docs/AGENT_TRIAL.md) for the subsequent trial.

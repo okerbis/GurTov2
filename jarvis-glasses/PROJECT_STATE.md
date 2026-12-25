@@ -1,5 +1,15 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-25 · Conversation + notification→reminder · branch `claude/jarvis-agent-capabilities`
+
+Separate development branch off `codex/jarvis-agent-tools-queue`; not merged. Adds conversational
+corrections ("no, I meant X" re-issues the last app/file/window request, re-confirmed by risk), a
+notification → on-phone reminder follow-up ("Remind me", non-sensitive only, nothing sent to the PC),
+and end-to-end QA (multi-turn, reconnect, scheduled-reminder round-trip, task-queue load/dedup). A leaked
+global `time.time` test patch was fixed. No firmware, pairing, signing, OTA, paid path, new dependency,
+or Owner ID change. Verified here: Python 483 passed/1 skipped; Android staging unit 175 tests/0 failures/
+2 skipped. Alarm firing, Windows control, TTS pronunciation and glasses/BLE still need hardware.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 Implemented and tested on codex/jarvis-agent-tools-queue. Based on Daily af13866 with the two fixes,

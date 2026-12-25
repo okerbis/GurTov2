@@ -36,10 +36,14 @@ See [trial scope](docs/AGENT_TRIAL.md). The remaining items are planned.
   registered tool via the local model, validated against the registry. "No script per action," same allow-list.
 
 ## P2 — conversation intelligence
-- **R-C1 DialogueState**: named referents ("it/that window/screen two"), **corrections** ("no, I meant…") that
-  re-run the previous tool and re-confirm by risk, and first-class **follow-up** questions. Durable across reconnect.
-- **R-C2 Notification follow-ups**: "reply / snooze / remind me" as gated tools on top of `Triage`; text stays data,
-  secrets stay out of prompts (`SensitiveFilter`).
+- PARTIAL (branch `claude/jarvis-agent-capabilities`) · **R-C1 DialogueState**: **corrections** ("no, I meant…",
+  "לא, התכוונתי…") that re-issue the previous tool (open app / find file / move window) with a new target and
+  **re-confirm by risk** are IMPLEMENTED and tested (`tests/test_corrections.py`); durable across reconnect. Still
+  open: named referents ("it / that window / screen two" without a cue) and first-class follow-up questions.
+- PARTIAL (branch `claude/jarvis-agent-capabilities`) · **R-C2 Notification follow-ups**: **"remind me"** →
+  on-phone local reminder is IMPLEMENTED and tested (`NotificationReminderTest`), non-sensitive only, nothing sent
+  to the PC, `SensitiveFilter`/`NotificationHub` keep secrets out by construction. Still open: "reply / snooze"
+  as additional gated follow-ups.
 - **R-C3 Local semantic recall**: optional Ollama-embedding ranking behind `MemoryStore.recall` (keep SQLite/FTS5 as
   the store). No hosted memory service. See `OSS_RESEARCH.md §4`.
 

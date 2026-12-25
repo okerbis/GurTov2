@@ -1,5 +1,52 @@
 # Handoff
 
+## 2026-12-25 · Conversation, notification→reminder, QA · branch `claude/jarvis-agent-capabilities` (separate; NOT merged)
+
+Built on `codex/jarvis-agent-tools-queue` (tip `d23f3bc`). **Branch is deliberately separate** and was **not**
+merged or force-pushed over any dev branch. No firmware, pairing, signing, OTA, paid path, or new dependency.
+No Owner ID or secret is touched. Everything below is server-side Python or phone-local Kotlin and was built
+test-first.
+
+**What was added (each tested here):**
+* **Conversational corrections (R-C1)** — `jarvis/agent.py`. The session now remembers the last *correctable*
+  request (open app / find file / move window), and an explicit cue — "no, I meant…", "actually…", "make it…",
+  "לא, התכוונתי…", "במקום זה…" — re-issues it with a new target. Two shapes: a full command after the cue, or a
+  bare argument applied to the previous tool. The rebuilt intent runs the ordinary path, so a corrected
+  SENSITIVE action is **re-confirmed by the gate** like a fresh one. Safety preserved: a bare "no"/"לא" is never
+  swallowed (still `confirm.no`); a negated or injection-shaped remainder is rejected and falls through to the
+  existing veto; a referent older than the 15-min conversation TTL is ignored. Survives a reconnect (session
+  state is kept when the transport rebinds). `tests/test_corrections.py` (9) + `tests/test_qa_integration.py`.
+* **Notification → local reminder (R-C2, the item flagged for verification).** It did **not** exist on the branch:
+  notifications offered Reply / Mark read / Show all, never "remind me". Now a proactive alert offers a
+  **"Remind me"** follow-up (`n.remind:<id>`) that turns the message into an on-phone reminder via the existing
+  `ReminderStore` + `ReminderAlarms` — nothing is sent to the PC. Privacy is strict by construction: sensitive
+  notifications are already dropped before storage (`NotificationHub.onPosted`), the button is shown only for
+  non-sensitive items, and `NotificationReminder.from()` refuses a sensitive or own-outgoing item again as a
+  guard, so a security code can never reach a reminder title a lock screen would show. The body is bounded and
+  whitespace-collapsed. Files: `assist/NotificationReminder.kt` (pure), `NotificationCenter.get`,
+  `JarvisCore.remindAboutNotification`, the `n.remind:` handler. `NotificationReminderTest` (7).
+* **Automated QA** — `tests/test_qa_integration.py` (7): multi-turn correction over `agent.handle`, referent
+  survives reconnect, injection turn refused + referent not poisoned, scheduled-reminder round-trip stays inert
+  (body never enters history or planner), duplicate schedule de-dup, burst respects per-device cap + device
+  scope, concurrent ticks dispatch each due job exactly once.
+* **Test-hygiene fix** — `tests/test_audit_regression.py` restored the real `time.time` incorrectly (it reassigned
+  the patched lambda to itself), leaking a frozen clock into later tests. Now captures and restores the original.
+
+**Verified here (ACTUAL):** Python **483 passed, 1 skipped** (Kokoro weights absent, by design) ·
+Android `:app:testStagingUnitTest` **175 tests, 0 failures, 2 skipped**.
+**NOT run here (needs real hardware):** live Windows desktop control, the phone's reminder alarms actually
+firing, Hebrew/mixed TTS *pronunciation* (segmentation is unit-tested; the voice-engine sound is not),
+glasses/BLE, live Claude Code subscription. None of these were changed in a way the tests cannot cover.
+
+**Hebrew mixed TTS note:** mixed Hebrew+English (including contact/group names) is already segmented per script
+on the phone (`SpeechRuns.split`, voice chosen per run; tested with names like "Office 2"/"משפחה"). No audio code
+was changed blind. Remaining work is pronunciation quality of the installed engines — a hardware/engine check,
+not a code gap.
+
+**Next:** hand-verify on hardware (above), then consider `AGENT_ARCHITECTURE.md` R-C1 full DialogueState
+(named referents "it/that window" beyond corrections) and R-C2 reply/snooze-from-notification as further gated
+follow-ups. Keep the §6 invariants green.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 Use the new PC folder and existing Daily app. Run CHECK_AGENT.cmd, then stop the previous server and run
