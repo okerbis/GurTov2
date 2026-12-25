@@ -35,7 +35,7 @@ _HE_JOIN = re.compile(r"\s+ו(?=(?:" + "|".join(_HE_VERBS) + r")\b)")
 _OTHER_VERB = re.compile(r"\b(?:tell|say|show|give|what|how|why|who|is|are|do|does|can|could|would)\b|"
                          r"^(?:תגיד|תראה|מה|איך|למה|מי)\b", re.IGNORECASE)
 _VERBS = re.compile(r"\b(?:open|launch|start|move|put|mute|play|pause|skip|screenshot|remember|find|search|"
-                    r"turn|volume)\b|" + "|".join(_HE_VERBS), re.IGNORECASE)
+                    r"turn)\b|\b(?:" + "|".join(_HE_VERBS) + r")\b", re.IGNORECASE)
 
 
 @dataclass
@@ -77,7 +77,7 @@ def split_compound(text: str, aliases: dict[str, int] | None = None) -> list[Ste
 
 def looks_like_actions(text: str) -> bool:
     """Two or more command verbs: worth asking the model for a plan instead of chatting."""
-    return len(_VERBS.findall(text)) >= 2
+    return len(_VERBS.findall(text)) >= 2 and bool(_CONNECTOR.search(text) or _HE_JOIN.search(text))
 
 
 PLANNER_SYSTEM = (

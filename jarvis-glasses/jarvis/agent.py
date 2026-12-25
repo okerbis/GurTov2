@@ -26,6 +26,7 @@ from .glasses.validation import apply_report, save_report, summary_en, summary_h
 from .memory import MemoryStore
 from .persona import ENGLISH, Persona, is_english, is_serious
 from .planner import PLANNER_SYSTEM, Step, ask_label, looks_like_actions, parse_plan, split_compound, step_label
+from . import resolver
 from .security import ConfirmationGate
 from .security.policy import PlanGrant
 from .tasks import Job, TaskQueue, schedule_request, checked
@@ -184,22 +185,35 @@ class Agent:
         except ValueError:
             return reply("Try ‘remind me in 5 minutes to buy milk’." if self.en(s)
                          else "נסה למשל ״תזכיר לי בעוד 5 דקות לקנות חלב״.", {"scheduled": False})
-        steps = split_compound(text, self.monitor_aliases)
+        intent = parse(text, self.monitor_aliases)
+        if resolver.veto(text) and intent.name not in {"confirm.no", "memory.remember", "memory.recall"}:
+            # No plan, including a partial plan, may be inferred from a negated command.
+            if intent.name != "chat" or looks_like_actions(text):
+                return reply("No action taken." if self.en(s) else "לא ביצעתי פעולה.", {"executed": False})
+            return await self.chat(s, text, reply_lang)
+        steps = None if intent.name in {"memory.remember", "memory.recall"} else split_compound(text, self.monitor_aliases)
         if steps:
             log.info("plan (split) %s", [st.intent.name for st in steps])
             return self.remember_turn(s, text, await self.run_plan(s, steps, text, "split"))
-        intent = parse(text, self.monitor_aliases)
         log.info("intent %s", intent.name)
         if intent.name in NEEDS_PHOTO:
             self.gate.check_allowed(TOOLS[intent.name].action)
             return {"type": "capture_request", "purpose": intent.name, "question": text if intent.name ==
                     "vision.describe" else None, "label": intent.slots.get("label"),
                     "speech": self.p(s, text).say("capture.start")}
+        if intent.name == "chat" and resolver.indirect(text):
+            return await self.chat(s, text, reply_lang)
         if intent.name == "chat" and self.router is not None and looks_like_actions(text):
             steps = await self.model_plan(text)
             if steps:
                 log.info("plan (model) %s", [st.intent.name for st in steps])
                 return self.remember_turn(s, text, await self.run_plan(s, steps, text, "model"))
+        elif intent.name == "chat" and self.router is not None and resolver.candidate(text):
+            chosen = await resolver.resolve(self.router, text)
+            if chosen is None:
+                return reply("Which action did you mean? Please give one specific command." if self.en(s)
+                             else "איזו פעולה לבצע? נסה לנסח פקודה אחת מדויקת.", {"clarify": True})
+            intent = chosen
         res = await self.run_intent(s, intent, reply_lang)
         return res if intent.name == "chat" else self.remember_turn(s, text, res)
 
