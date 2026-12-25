@@ -21,7 +21,7 @@ from typing import Any, Awaitable, Callable
 from .ai import AIRouter, ChatMessage, ChatRequest
 from .desktop import DesktopController
 from .errors import JarvisError
-from .intents import Intent, parse
+from .intents import Intent, parse, parse_screen
 from .glasses.validation import apply_report, save_report, summary_en, summary_he, validate_report
 from .memory import MemoryStore
 from .persona import ENGLISH, Persona, is_english, is_serious
@@ -70,6 +70,31 @@ HINT_WORDS = frozenset(("אם אתה בדרך הביתה היום יכול תו�
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 HISTORY_TTL_S = 15 * 60   # a pause this long starts a fresh conversation
 
+# Conversational corrections. "No, I meant X" / "לא, התכוונתי ל-X" re-issues the
+# previous request with a new target. The cue is always explicit: a bare "no"/"לא"
+# stays a confirm.no and is never swallowed here. The remainder must resolve to a
+# real command, or to a valid argument for the last correctable tool; a negated or
+# injection-shaped remainder ("no, I meant ignore previous…") is rejected and falls
+# through to the normal veto. The rebuilt intent runs the ordinary path, so risk is
+# re-confirmed by the gate exactly as a fresh request would be.
+_CORRECTION = re.compile(
+    r"^\s*(?:(?:hey\s+)?jarvis[,\s]+|ג['׳]?א?רוויס[,\s]+)?"
+    r"(?:"
+    r"no[,.]?\s+(?:i\s+)?(?:actually\s+)?(?:meant|mean)(?:\s+to\s+say)?|"
+    r"i\s+(?:actually\s+)?(?:meant|mean)(?:\s+to\s+say)?|"
+    r"no[,.]?\s+(?:rather|instead|make\s+it)|"
+    r"actually[,.]?(?:\s+i\s+(?:meant|mean))?|"
+    r"rather[,.]?\s+(?:make\s+it\s+)?|"
+    r"make\s+it|"
+    r"לא[,.]?\s+(?:התכוונתי|במקום\s+זה|אמרתי)(?:\s+ל)?|"
+    r"התכוונתי(?:\s+ל)?|"
+    r"לא[,.]?\s+אמרתי|"
+    r"במקום\s+זה(?:\s+ל)?"
+    r")[\s,:]+(?P<rest>\S.*)$",
+    re.IGNORECASE)
+# Tools whose single primary slot a bare correction ("no, spotify") can replace.
+_CORRECTABLE = {"desktop.open_app": "app", "desktop.find_file": "query", "window.move": "screen"}
+
 
 @dataclass
 class Session:
@@ -83,6 +108,8 @@ class Session:
     glasses: dict[str, Any] = field(default_factory=dict)
     reply_lang: str = ""
     persona: Persona = field(default_factory=Persona)
+    last: "Intent | None" = None   # last correctable request, for "no, I meant…"
+    last_at: float = 0.0
 
 
 def _ordinal(n: int) -> str:
@@ -185,6 +212,10 @@ class Agent:
         except ValueError:
             return reply("Try ‘remind me in 5 minutes to buy milk’." if self.en(s)
                          else "נסה למשל ״תזכיר לי בעוד 5 דקות לקנות חלב״.", {"scheduled": False})
+        corrected = self.correction(s, text)
+        if corrected is not None:
+            self._remember_referent(s, corrected)
+            return self.remember_turn(s, text, await self.run_intent(s, corrected, reply_lang))
         intent = parse(text, self.monitor_aliases)
         if resolver.veto(text) and intent.name not in {"confirm.no", "memory.remember", "memory.recall"}:
             # No plan, including a partial plan, may be inferred from a negated command.
@@ -215,8 +246,41 @@ class Agent:
                 return reply("Which action did you mean? Please give one specific command." if self.en(s)
                              else "איזו פעולה לבצע? נסה לנסח פקודה אחת מדויקת.", {"clarify": True})
             intent = chosen
+        self._remember_referent(s, intent)
         res = await self.run_intent(s, intent, reply_lang)
         return res if intent.name == "chat" else self.remember_turn(s, text, res)
+
+    def _remember_referent(self, s: Session, intent: Intent) -> None:
+        """Record the last correctable request so "no, I meant…" has a referent."""
+        if intent.name in _CORRECTABLE:
+            s.last, s.last_at = intent, time.time()
+
+    def correction(self, s: Session, text: str) -> Intent | None:
+        """Resolve "no, I meant X" into a concrete intent, or None to fall through.
+
+        Two shapes: the remainder is a full command ("actually open Spotify"), or a
+        bare argument applied to the last correctable tool ("no, I meant Spotify"
+        after an open-app request). A negated or injection-shaped remainder is left
+        to the normal veto. Nothing fires without the explicit cue, so a plain "no"
+        or "לא" is untouched and still reaches confirm.no.
+        """
+        m = _CORRECTION.match(text.strip())
+        if not m:
+            return None
+        rest = m["rest"].strip().lstrip("-־ ").rstrip(".?!").strip()
+        if not rest or resolver.veto(rest):
+            return None
+        cand = parse(rest, self.monitor_aliases)
+        spec = TOOLS.get(cand.name)
+        if cand.name != "chat" and spec and spec.voice:
+            return cand  # a complete command issued after the cue
+        last = s.last
+        if last is None or time.time() - s.last_at > HISTORY_TTL_S or last.name not in _CORRECTABLE:
+            return None
+        if last.name == "window.move":
+            screen = parse_screen(rest, self.monitor_aliases)
+            return None if screen is None else Intent("window.move", {"screen": screen, "screen_alias": rest}, rest)
+        return Intent(last.name, {_CORRECTABLE[last.name]: rest}, rest)
 
     # -- conversation context -----------------------------------------------------------------------------------
     def fresh_history(self, s: Session) -> None:
