@@ -1,5 +1,20 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
+
+C06 to C25 are all pending. An automated pass closes none of them.
+
+| Ticket | Physical tests | Automated evidence |
+|---|---|---|
+| CAM-01 | C06 to C12 | `ClipRecorderTest`, `AvcClipTest`, `ClipDeviceTest` |
+| CAM-02 | C13 to C16 | `FramingTest` |
+| CAM-03 | C17 to C19, C25 | `StillFlowTest`, `PhotoCommandsTest`, `CameraDeviceTest` |
+| CAM-04 | C20 | `ShutterKeysTest` |
+| CAM-05 | C21 to C24 | `AlbumStoreTest`, `TvShowTest`, `CameraDeviceTest`, `test_slideshow.py` |
+
+Record counts and states only. No pictures, names or identifiers in reports.
+See [stills and albums](docs/STILLS_064.md), [video and framing](docs/CAMERA_064.md) and [what was built](docs/CAMERA_064_RESULT.md).
+
 ## 2026-12-28 · Daily 0.6.4 · Stills and event albums
 
 C17–C25 pending. Record actual gesture delivery, capture source, prompt count, image identity and selected destination. No real photos or identifiers in reports.

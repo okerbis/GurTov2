@@ -53,6 +53,7 @@ class FramingActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setBackgroundColor(Color.rgb(4, 13, 25))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
             setOnApplyWindowInsetsListener { v, w ->
                 @Suppress("DEPRECATION") v.setPadding(dp(14), w.systemWindowInsetTop + dp(6), dp(14), w.systemWindowInsetBottom + dp(6)); w
             }

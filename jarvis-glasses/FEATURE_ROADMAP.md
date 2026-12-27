@@ -1,5 +1,11 @@
 # JARVIS — Feature Roadmap (prioritised, post-audit)
 
+## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
+
+CAM-01 to CAM-05 are implemented on `claude/jarvis-camera-064-impl` and wait for field tests. Next, by result: a second
+CAM-01 round if the report shows another failing stage, native still quality against the live view, and album backup.
+See [stills and albums](docs/STILLS_064.md), [video and framing](docs/CAMERA_064.md) and [what was built](docs/CAMERA_064_RESULT.md).
+
 ## 2026-12-28 · Daily 0.6.4 · Stills and event albums
 
 CAM-03 contextual stills, CAM-04 optional shutter gesture and CAM-05 local event albums with separately approved TV presentation are planned for the next trial.

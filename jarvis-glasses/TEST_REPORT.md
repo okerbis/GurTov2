@@ -1,5 +1,25 @@
 # Test report
 
+## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
+
+Automated:
+* Python: 517 passed, 1 skipped (Kokoro weights). 22 are new in `tests/test_slideshow.py`. One of them runs over loopback TLS.
+* Android JVM, staging Daily: 269 tests, 0 failures, 2 skipped. The branch point had 183.
+* `node tools/check_daily_ui.cjs`: 5 geometries, 25 tools, photo button, camera strip. `python tools/check_reminder_sql.py`: pass.
+* `:app:assembleStaging`: builds.
+
+Simulated, on an Android 11 x86 emulator:
+* `ClipDeviceTest` 5 of 5: real codec, muxer and MediaStore, synthetic video.
+* `CameraDeviceTest` 6 of 6: real storage and threads, fake camera. Covers one question, instruction during transfer, location
+  removed on export, corrupt data, vision off, album order, lost link, framing refusal.
+* Home page drawn with the real page in desktop Chromium at three sizes.
+
+Not run:
+* Nothing on the real glasses, phone, Windows PC or TV. No real speech recognition. Live framing pictures were never received.
+* The Command Center page does not run in the emulator's old WebView (`replaceChildren` is missing there, also in 0.6.3).
+* Phone and PC slideshow code were tested separately, not against each other. Both tests check the same field names.
+See [stills and albums](docs/STILLS_064.md), [video and framing](docs/CAMERA_064.md) and [what was built](docs/CAMERA_064_RESULT.md).
+
 ## 2026-12-28 · Daily 0.6.4 · Stills and event albums
 
 Planning only. No new runtime results. C17–C25 require distinct evidence for native capture, event source, speech during transfer, offline collection and approved display.

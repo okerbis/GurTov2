@@ -1,5 +1,19 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
+
+| Ticket | State | Still unknown |
+|---|---|---|
+| CAM-01 frozen video | Code-level causes fixed, checked on an Android emulator | Whether these were the causes on the real glasses |
+| CAM-02 framing | Live check, cues for printed codes, colour calibration | Real offset, distance error, comfort |
+| CAM-03 stills | Before, during and after instructions, bound to one picture id | Native still quality and delay |
+| CAM-04 shutter | Learn, test, unmap, 30 minute mode | Which presses the glasses send at all |
+| CAM-05 albums and TV | Local albums, approved slideshow through the PC | Real TV, Windows monitor names |
+
+No hardware evidence level changed. New Android permission: VIBRATE. No new dependency in the app, no cost, no firmware,
+pairing or signing change.
+See [stills and albums](docs/STILLS_064.md), [video and framing](docs/CAMERA_064.md) and [what was built](docs/CAMERA_064_RESULT.md).
+
 ## 2026-12-28 · Daily 0.6.4 · Stills and event albums
 
 Named snapshot memory and talk gesture handling exist. An unnamed shutter with contextual routing, hardware mapping and an ordered TV album are requested, not implemented or hardware verified.

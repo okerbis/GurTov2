@@ -1,5 +1,22 @@
 # Handoff
 
+## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
+
+Branch `claude/jarvis-camera-064-impl`, from `bc5cde3`. Not merged, no APK published. For Codex:
+
+1. Review, then build with the authorised signing setup: `:app:testStagingUnitTest :app:assembleStaging -PjarvisDaily=true`.
+   The APK built here uses this container's own key. Do not hand it out as an update.
+2. The TV show needs the PC code of this branch. An older PC keeps working and the phone says that TV is unavailable.
+3. Physical C06 to C25 are all open. Start with C06 and C07. The recording report button copies counters only, no
+   pictures, and says which stage stopped if video still freezes.
+4. `JarvisCore.lens` (`CameraLease`) is the only way to use the glasses camera. New camera code must take a ticket and
+   release it in `finally`.
+5. A spoken yes goes to one owner at a time: PC approval, then framing screen, then camera. Keep that order in `sendText`.
+
+Rollback: install 0.6.3 again. That needs an uninstall because of the lower version code, which deletes Daily's local
+data and albums. Save wanted album pictures to the gallery first. On the PC, run the 0.6.3 folder again.
+See [stills and albums](docs/STILLS_064.md), [video and framing](docs/CAMERA_064.md) and [what was built](docs/CAMERA_064_RESULT.md).
+
 ## 2026-12-28 · Daily 0.6.4 · Stills and event albums
 
 Read both camera work orders before coding. Keep CAM-01 first. Add CAM-03 still capture, CAM-04 opt-in key mapping and CAM-05 offline album plus confirmed presentation. Share framing and exclusive camera ownership with CAM-02. Work from this branch tip, not the earlier planning commit.

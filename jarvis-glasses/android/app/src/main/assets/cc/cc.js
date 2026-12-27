@@ -210,7 +210,8 @@
     const status = $('status');
     status.textContent = ui(S.status || st[0]);
     const confirming = (S.actions || []).some(a => a.id === 'confirm.yes');
-    $('quick').hidden = confirming || U.typing || ['thinking','executing','listening'].includes(S.phase);
+    $('quick').hidden = confirming || U.typing || ['thinking','executing','listening'].includes(S.phase) ||
+      !!(S.camera && (S.camera.actions || []).length > 4);      // a picture that waits for a choice needs the room
     $('typeBtn').hidden = confirming;
     status.classList.toggle('warn', S.phase === 'error' || !!S.warn);
     $('hint').textContent = ui(S.hint != null && S.hint !== '' ? S.hint : st[1]);

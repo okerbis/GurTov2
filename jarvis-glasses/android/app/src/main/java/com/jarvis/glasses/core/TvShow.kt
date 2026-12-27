@@ -42,7 +42,7 @@ internal class TvShow(private val timer: Scheduler, private val io: Io) {
         val items = JSONArray(frozen.map { JSONObject().put("id", it.id).put("sha256", sha(it.jpeg)).put("size", it.jpeg.size) })
         val mine = ++run
         state = State.ASKING; album = name; pictures = frozen; sent = 0; show = ""
-        val ok = io.send("slideshow.begin", JSONObject().put("album", name).put("items", items).put("screen", screen.index)
+        val ok = io.send("slideshow.begin", JSONObject().put("album", name.filter { it.category != CharCategory.FORMAT }.ifBlank { "אלבום" }).put("items", items).put("screen", screen.index)
             .put("monitor", screen.name)) { if (mine == run) started(it) }
         if (!ok) { clear(); return "אין חיבור למחשב. האלבום שמור בטלפון." }
         limit(ASK_MS, "לא התקבל אישור בזמן. לא הוצג דבר.")

@@ -40,7 +40,7 @@ Every client message: `{"v":1,"type":…,"id":<uuid>,…}`. Replies carry `in_re
 |---|---|
 | `utterance` | `text` |
 | `image` | `purpose` (color.identify · color.compare · color.match · outfit.save · vision.describe · glasses.capture · show), `jpeg_b64`, optional `question`, `label`, `screen` |
-| `command` | `name`, `args` (desktop.*, window.*, media.key, display.*, transfer.receive, memory.purge, hardware.report, status, …) |
+| `command` | `name`, `args` (desktop.*, window.*, media.key, display.*, slideshow.*, transfer.receive, memory.purge, hardware.report, status, …) |
 | `confirm_response` | `confirmation_id`, `approved` — handled inline, never queued behind the action it unblocks |
 | `glasses_status` / `glasses_event` | family, name, connected, battery, capabilities / `kind` (ai_button, photo_button) |
 | `ping` | |
