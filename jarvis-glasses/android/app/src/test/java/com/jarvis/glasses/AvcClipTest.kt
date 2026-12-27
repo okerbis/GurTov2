@@ -7,8 +7,8 @@ import org.junit.Test
 class AvcClipTest {
     private val prefix = byteArrayOf(0,0,0,1)
     private val config = prefix+byteArrayOf(103,66,22,0,0,1,104,72)
-    private val idr = prefix+byteArrayOf(101,12,34)
-    private val delta = byteArrayOf(0,0,1,65,13,22)
+    private val idr = prefix+byteArrayOf(101,-116,34)
+    private val delta = byteArrayOf(0,0,1,65,-115,22)
     @Test fun cutAtFirstKeyAndFixTimestamp() {
         val c=AvcClip()
         assertTrue(c.append(delta,10))
@@ -17,7 +17,7 @@ class AvcClipTest {
         assertTrue(c.append(config+idr,100))
         assertTrue(c.append(delta,98))
         assertEquals(0L,c.frames.first().us)
-        assertEquals(1L,c.frames.last().us)
+        assertEquals(1000L,c.frames.last().us)
         assertTrue(c.frames.first().key)
         assertArrayEquals(prefix+byteArrayOf(104,72),c.pps)
         assertFalse(c.ready)

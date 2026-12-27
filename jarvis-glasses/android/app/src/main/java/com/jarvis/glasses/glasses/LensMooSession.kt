@@ -153,6 +153,9 @@ class LensMooSession(
     @Volatile private var authorized = false
     private class Stream(val deliver: (ByteArray) -> Unit, val video: LensMooVideo = LensMooVideo())
     @Volatile private var stream: Stream? = null
+    /** Counts of the current or last preview, for the local recording report. */
+    @Volatile internal var previewChunks = 0; private set
+    @Volatile internal var previewExpired = 0; private set
 
     fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean) =
         runPreview(false, deliver, active)
@@ -163,6 +166,7 @@ class LensMooSession(
     private fun runPreview(reuse: Boolean, deliver: (ByteArray) -> Unit, active: () -> Boolean) = synchronized(operations) {
         check(authorized && isOpen && stream == null)
         if (!active()) return@synchronized
+        previewChunks = 0; previewExpired = 0
         stream = Stream(deliver)
         var completed = false
         try {
@@ -352,10 +356,12 @@ class LensMooSession(
             }
             0x4a -> photo(f)
             0x1e -> stream?.let { current ->
-                current.video.accept(f)?.let { packet ->
-                    send(LensMooProtocol.envelope(0x1e, order, 2, byteArrayOf(1)))
-                    current.deliver(packet)
-                }
+                val packet = current.video.accept(f)
+                previewChunks = current.video.chunks
+                previewExpired = current.video.expired
+                // A repeated final fragment means our acknowledgement was late or lost: answer it, deliver nothing.
+                if (packet != null || current.video.repeated) send(LensMooProtocol.envelope(0x1e, order, 2, byteArrayOf(1)))
+                packet?.let(current.deliver)
             }
             else -> Unit
         }

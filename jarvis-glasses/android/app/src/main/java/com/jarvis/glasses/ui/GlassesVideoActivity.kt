@@ -1,6 +1,8 @@
 package com.jarvis.glasses.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -9,6 +11,7 @@ import android.view.*
 import android.widget.*
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.vision.GlassesClip
+import com.jarvis.glasses.vision.StopReason
 
 /** Visible, user-started recording. Leaving stops capture and saves only a valid clip. */
 class GlassesVideoActivity : Activity() {
@@ -17,6 +20,8 @@ class GlassesVideoActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var primary: Button
     private lateinit var secondary: Button
+    private lateinit var details: Button
+    private var report = ""
     @Volatile private var capturing = false
     @Volatile private var discard = false
     private var processing = false
@@ -48,8 +53,9 @@ class GlassesVideoActivity : Activity() {
         info = TextView(this).apply {
             gravity=Gravity.CENTER; textSize=15f; setTextColor(Color.rgb(185,214,238))
             text="עד דקה ללא קול, באיכות השידור החי.\nהסרטון יישמר בגלריה. יציאה עוצרת ושומרת."
+            minLines=2
         }
-        box.addView(info,row(64))
+        box.addView(info,LinearLayout.LayoutParams(-1,-2))
         primary = Button(this).apply {
             text="התחל צילום"; setBackgroundColor(Color.rgb(134,225,249)); setTextColor(Color.BLACK); textSize=18f
             setOnClickListener {
@@ -64,6 +70,16 @@ class GlassesVideoActivity : Activity() {
             text="חזרה"; setBackgroundColor(Color.TRANSPARENT); setTextColor(Color.WHITE)
             setOnClickListener { if (processing) stopCapture(true) else finish() }
         }
+        details = Button(this).apply {
+            text="העתקת דוח קצר"; setBackgroundColor(Color.TRANSPARENT); setTextColor(Color.rgb(134,225,249)); textSize=15f
+            contentDescription="העתקת דוח קצר על הצילום, מספרים בלבד בלי תמונות"
+            visibility=View.GONE
+            setOnClickListener {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("JARVIS",report))
+                Toast.makeText(this@GlassesVideoActivity,"הדוח הועתק",Toast.LENGTH_SHORT).show()
+            }
+        }
+        box.addView(details,row(48))
         box.addView(primary,row(54))
         box.addView(secondary,row(50))
         setContentView(box)
@@ -82,6 +98,7 @@ class GlassesVideoActivity : Activity() {
         if (!surface.isValid) { info.text="המסך עדיין לא מוכן. נסה שוב."; return }
         val lens = JarvisCore.reserveVideo() ?: run { info.text="בדוק חיבור למשקפיים, הרשאת ראייה ושהמצלמה פנויה."; return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        details.visibility=View.GONE
         processing=true
         discard=false
         capturing=true
@@ -91,10 +108,17 @@ class GlassesVideoActivity : Activity() {
         val context = applicationContext
         Thread({
             val result = try {
-                runCatching { GlassesClip.record(context,lens,surface,
-                    { capturing && lens.connected && JarvisCore.prefs.visionAllowed },
-                    { discard || !JarvisCore.prefs.visionAllowed }) { s ->
-                        runOnUiThread { if (capturing) title.text="מצלם  •  00:${s.toString().padStart(2,'0')}" }
+                runCatching { GlassesClip.record(context,lens,surface,{
+                    when {
+                        discard -> StopReason.CANCELLED
+                        !JarvisCore.prefs.visionAllowed -> StopReason.VISION_OFF
+                        !capturing -> StopReason.USER
+                        !lens.connected -> StopReason.DISCONNECTED
+                        else -> null
+                    }
+                }) { s ->
+                    // The clock belongs to recorded pictures, so it does not run while waiting for the first one.
+                    runOnUiThread { if (capturing && s >= 0) title.text="מצלם  •  00:${s.toString().padStart(2,'0')}" }
                 } }.getOrNull()
             } finally { JarvisCore.releaseVideo() }
             runOnUiThread {
@@ -102,16 +126,17 @@ class GlassesVideoActivity : Activity() {
                 processing=false
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                saved=result
-                title.text=when { result!=null -> "נשמר בגלריה"; discard -> "הצילום בוטל"; else -> "לא נשמר סרטון" }
-                info.text=when {
-                    result!=null -> "Movies / JARVIS  ·  MP4"
-                    discard -> "לא נשמר קובץ. אפשר לצלם מחדש."
-                    else -> "לא התקבל סרטון תקין. בדוק חיבור ומקום פנוי ונסה לצלם כמה שניות."
-                }
+                saved=result?.uri
+                report=result?.report.orEmpty()
+                val clear=!discard && report.isNotEmpty()
+                details.visibility=if (clear) View.VISIBLE else View.GONE
+                title.text=when { saved!=null && result?.partial==true -> "נשמר חלק מהסרטון"; saved!=null -> "נשמר בגלריה"; discard -> "הצילום בוטל"; else -> "לא נשמר סרטון" }
+                info.text=(result?.messageHe ?: "אירעה תקלה ולא נשמר סרטון. נסה שוב.") +
+                    if (saved!=null) "\nMovies / JARVIS  ·  MP4" else ""
+                info.announceForAccessibility("${title.text}. ${info.text}")
                 primary.isEnabled=true
                 secondary.isEnabled=true
-                primary.text=if (result==null) "צלם שוב" else "ניגון הסרטון"
+                primary.text=if (saved==null) "צלם שוב" else "ניגון הסרטון"
                 secondary.text="חזרה"
             }
         },"DailyClip").start()

@@ -48,6 +48,9 @@ class LensMooGlasses(
 
     override fun disconnect() { session?.close(); session = null }
 
+    /** Fragments received and pictures lost in reassembly during the last preview. */
+    internal val previewCounts: Pair<Int, Int> get() = session?.let { it.previewChunks to it.previewExpired } ?: (0 to 0)
+
     internal fun samplePreview(deliver: (ByteArray) -> Unit, active: () -> Boolean) {
         val s = session ?: throw GlassesException("המשקפיים לא מחוברים")
         try {

@@ -11,6 +11,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.jarvis.glasses"
         minSdk = 29
         targetSdk = 35
@@ -62,6 +63,8 @@ android {
             // No release signing config is stored in Git. Sign locally (see android/README.md).
         }
     }
+    // One synthetic marker fixture for the JVM and device checks.
+    sourceSets.getByName("androidTest").assets.srcDir("src/test/resources")
     if (dailyTrial) sourceSets.getByName("staging").manifest.srcFile("src/daily/AndroidManifest.xml")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -96,4 +99,8 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+
+    // Device checks (emulator or phone): never part of an installed APK.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
