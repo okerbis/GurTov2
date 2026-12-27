@@ -1,5 +1,10 @@
 # JARVIS — Feature Roadmap (prioritised, post-audit)
 
+## 2026-12-28 · Daily 0.6.4 · Stills and event albums
+
+CAM-03 contextual stills, CAM-04 optional shutter gesture and CAM-05 local event albums with separately approved TV presentation are planned for the next trial.
+See [stills and albums](docs/STILLS_064.md) and [video and framing](docs/CAMERA_064.md).
+
 ## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
 
 Next trial priorities are P0 continuous recording with playback evidence, then P1 optional framing confirmation and spoken guidance. Calibration follows validated target detection. No gaze-tracking assumption.

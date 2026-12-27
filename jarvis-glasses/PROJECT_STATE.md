@@ -1,5 +1,10 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.4 · Stills and event albums
+
+Named snapshot memory and talk gesture handling exist. An unnamed shutter with contextual routing, hardware mapping and an ordered TV album are requested, not implemented or hardware verified.
+See [stills and albums](docs/STILLS_064.md) and [video and framing](docs/CAMERA_064.md).
+
 ## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
 
 Two open physical findings on Daily 0.6.3. Video appears frozen on a single frame. The camera points slightly left of the intended view. Root cause and offset are unmeasured. No fix shipped.

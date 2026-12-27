@@ -1,5 +1,10 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-28 · Daily 0.6.4 · Stills and event albums
+
+C17–C25 pending. Record actual gesture delivery, capture source, prompt count, image identity and selected destination. No real photos or identifiers in reports.
+See [stills and albums](docs/STILLS_064.md) and [video and framing](docs/CAMERA_064.md).
+
 ## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
 
 C06–C07 combined recording flow failed in field use. Isolate preview, elapsed time and MP4 playback on retest. C13–C16 cover the new framing requirement. Previous automated passes do not close either finding.

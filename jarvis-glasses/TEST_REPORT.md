@@ -1,5 +1,10 @@
 # Test report
 
+## 2026-12-28 · Daily 0.6.4 · Stills and event albums
+
+Planning only. No new runtime results. C17–C25 require distinct evidence for native capture, event source, speech during transfer, offline collection and approved display.
+See [stills and albums](docs/STILLS_064.md) and [video and framing](docs/CAMERA_064.md).
+
 ## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
 
 User field observation supersedes any inference of video readiness from the automated suite. Preview versus exported playback remains unresolved. No measurements of framing accuracy yet. This change is documentation only.

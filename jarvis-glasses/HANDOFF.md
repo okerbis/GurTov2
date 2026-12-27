@@ -1,5 +1,10 @@
 # Handoff
 
+## 2026-12-28 · Daily 0.6.4 · Stills and event albums
+
+Read both camera work orders before coding. Keep CAM-01 first. Add CAM-03 still capture, CAM-04 opt-in key mapping and CAM-05 offline album plus confirmed presentation. Share framing and exclusive camera ownership with CAM-02. Work from this branch tip, not the earlier planning commit.
+See [stills and albums](docs/STILLS_064.md) and [video and framing](docs/CAMERA_064.md).
+
 ## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
 
 Start with CAM-01 video diagnostics and a failing motion regression. Then implement CAM-02 framing confirmation. Preserve the 0.6.3 baseline. Work on a separate implementation branch from this handoff.
