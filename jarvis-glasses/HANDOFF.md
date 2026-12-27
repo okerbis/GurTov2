@@ -1,5 +1,10 @@
 # Handoff
 
+## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
+
+Start with CAM-01 video diagnostics and a failing motion regression. Then implement CAM-02 framing confirmation. Preserve the 0.6.3 baseline. Work on a separate implementation branch from this handoff.
+See the [camera work order](docs/CAMERA_064.md) for acceptance criteria and field tests.
+
 ## 2026-12-25 · Combined trial 0.6.3
 
 The PC 0.6.3 archive supersedes the previous PC recommendation for testing conversational corrections.

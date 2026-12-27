@@ -1,5 +1,10 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
+
+C06–C07 combined recording flow failed in field use. Isolate preview, elapsed time and MP4 playback on retest. C13–C16 cover the new framing requirement. Previous automated passes do not close either finding.
+See the [camera work order](docs/CAMERA_064.md) for acceptance criteria and field tests.
+
 ## 2026-12-25 · PC trial 0.6.2 with Android Daily 0.6.1
 
 This is a historical audit snapshot. See [current status](PROJECT_STATE.md), [latest results](TEST_REPORT.md) and [implementation boundaries](docs/AGENT_TRIAL.md) for the subsequent trial.

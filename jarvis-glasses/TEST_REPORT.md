@@ -1,5 +1,10 @@
 # Test report
 
+## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
+
+User field observation supersedes any inference of video readiness from the automated suite. Preview versus exported playback remains unresolved. No measurements of framing accuracy yet. This change is documentation only.
+See the [camera work order](docs/CAMERA_064.md) for acceptance criteria and field tests.
+
 ## 2026-12-25 · Combined trial 0.6.3
 
 * 495 Python tests passed, one Kokoro model test skipped without local weights. One anyio deprecation

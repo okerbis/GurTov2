@@ -1,5 +1,10 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
+
+Two open physical findings on Daily 0.6.3. Video appears frozen on a single frame. The camera points slightly left of the intended view. Root cause and offset are unmeasured. No fix shipped.
+See the [camera work order](docs/CAMERA_064.md) for acceptance criteria and field tests.
+
 ## 2026-12-25 · Combined trial 0.6.3
 
 PC correction support from de7886c is integrated with a restricted target set and independent confirmation.

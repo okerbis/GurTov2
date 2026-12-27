@@ -1,5 +1,10 @@
 # JARVIS — Feature Roadmap (prioritised, post-audit)
 
+## 2026-12-28 · Daily 0.6.4 planning · CAM-01 / CAM-02
+
+Next trial priorities are P0 continuous recording with playback evidence, then P1 optional framing confirmation and spoken guidance. Calibration follows validated target detection. No gaze-tracking assumption.
+See the [camera work order](docs/CAMERA_064.md) for acceptance criteria and field tests.
+
 ## 2026-12-25 · Combined trial 0.6.3
 
 R-C1 now includes explicit PC corrections for launch, file search and screen move. Device-scoped
