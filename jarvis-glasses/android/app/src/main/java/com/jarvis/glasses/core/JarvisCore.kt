@@ -1,6 +1,11 @@
 package com.jarvis.glasses.core
 
+import com.jarvis.glasses.camera.Aim
+import com.jarvis.glasses.camera.CameraLease
+import com.jarvis.glasses.camera.FramingPurpose
 import com.jarvis.glasses.glasses.LensMooGlasses
+import com.jarvis.glasses.glasses.Signal
+import com.jarvis.glasses.protocol.SlideshowInfo
 import com.jarvis.glasses.vision.ColourProbe
 import com.jarvis.glasses.vision.GlassesColour
 import android.content.Context
@@ -66,7 +71,7 @@ import org.json.JSONObject
  * observe it through [Ui]. All callbacks to [Ui] are made on the main thread.
  */
 object JarvisCore {
-    interface Ui {
+    internal interface Ui {
         fun onStateChanged() {}
         fun onLog(line: String) {}
         fun onConfirmRequest(req: Incoming.ConfirmRequest) {}
@@ -74,6 +79,9 @@ object JarvisCore {
         fun onImage(jpeg: ByteArray) {}
         /** No glasses camera available: ask the visible activity to take a phone photo. Return false if it can't. */
         fun requestPhoneCamera(req: Incoming.CaptureRequest): Boolean = false
+        /** Open the album screen, or the list when [id] is null. False when no screen can. */
+        fun openAlbum(id: String?, present: Boolean): Boolean = false
+        fun openFraming(purpose: FramingPurpose): Boolean = false
     }
 
     /** Command Center and other observers. Several may be registered; all calls are on the main thread. */
@@ -88,7 +96,7 @@ object JarvisCore {
     private val main = Handler(Looper.getMainLooper())
     val observers = LinkedHashSet<Observer>()
 
-    private object MainScheduler : Scheduler {
+    internal object MainScheduler : Scheduler {
         private val h = Handler(Looper.getMainLooper())
         override fun after(ms: Long, task: () -> Unit): Any = Runnable(task).also { h.postDelayed(it, ms) }
         override fun cancel(token: Any) = h.removeCallbacks(token as Runnable)
@@ -142,7 +150,7 @@ object JarvisCore {
         private set
     private var initialized = false
 
-    var ui: Ui? = null
+    internal var ui: Ui? = null
     val log = ArrayDeque<String>()
 
     var connection: JarvisConnection? = null
@@ -156,14 +164,68 @@ object JarvisCore {
 
     var glasses: GlassesAdapter? = null
         private set
-    @Volatile private var videoBusy = false
-    @Synchronized internal fun reserveVideo(): LensMooGlasses? {
-        if (videoBusy || colourJob != null || pendingConfirm != null || !prefs.visionAllowed) return null
-        val lens = (glasses as? LensMooGlasses)?.takeIf { it.connected } ?: return null
-        videoBusy = true
-        return lens
+    /** The only way to use the glasses camera. A ticket is held until the camera really returned. */
+    internal val lens = CameraLease()
+    internal fun reserveLens(use: CameraLease.Use): Pair<LensMooGlasses, CameraLease.Ticket>? {
+        if (cameraBlocked()) return null
+        val g = glasses as? LensMooGlasses ?: return null
+        return lens.acquire(use)?.let { g to it }
     }
-    @Synchronized internal fun releaseVideo() { videoBusy = false }
+    internal fun cameraBlocked() = pendingConfirm != null || !prefs.visionAllowed || glasses?.connected != true || lens.holder != null
+    internal fun cameraRefusal(): String = when {
+        pendingConfirm != null -> "יש בקשת אישור פתוחה. ענה עליה קודם."
+        !prefs.visionAllowed -> "הראייה כבויה בהגדרות."
+        lens.holder != null -> lens.holder!!.he + ". נסה שוב כשתסתיים."
+        glasses?.connected != true -> "המשקפיים לא מחוברים."
+        else -> "המצלמה לא זמינה."
+    }
+    internal fun glassesWork(task: () -> Unit) = io.execute(task)
+    internal fun onMain(task: () -> Unit) { main.post(task) }
+    /** What the framing screen does with the user's words while it is open. */
+    internal var localAnswers: ((String) -> Boolean)? = null
+    internal var onPcApproval: (() -> Unit)? = null
+    /** What the PC said about album slideshows; null when it is not connected or too old. */
+    @Volatile internal var pcSlideshow: SlideshowInfo? = null
+        private set
+    internal val aim: Aim get() = if (prefs.aimOn) Aim.decode(prefs.aimAt) ?: Aim.CENTRE else Aim.CENTRE
+    /** A changed aim makes an earlier colour sample incomparable. */
+    internal fun setAim(at: Aim?, on: Boolean, reset: Boolean = false) {
+        if (reset) prefs.aimAt = null else if (at != null) prefs.aimAt = at.encode()
+        prefs.aimOn = on && prefs.aimAt != null
+        reference = null
+    }
+    internal val musicPlaying: Boolean get() = app.getSystemService(android.media.AudioManager::class.java).isMusicActive && !voice.busy && !speech.engineBusy
+
+    /** Local camera lines. While the PC waits for an approval they are only logged, so its question stays. */
+    internal fun sayHebrew(text: String, listen: Boolean = false) {
+        if (pendingConfirm != null) { note(text); return }
+        dailyReply(text, title = "מצלמה")
+        if (listen) speech.listenAfterSpeech(SpeechIO.Mode.COMMAND)
+    }
+
+    internal fun sendPictureOnce(msg: JSONObject): String? = connection?.takeIf { pcConnected }?.sendOnce(lang(msg))
+
+    /** Sends one command that is never queued or resent. [answer] runs on the main thread. */
+    internal fun askOnce(name: String, args: JSONObject, answer: (Incoming) -> Unit): Boolean {
+        val msg = lang(Messages.command(name, args))
+        val id = msg.optString("id").ifEmpty { Messages.newId().also { msg.put("id", it) } }
+        quiet[id] = answer
+        if (pcConnected && connection?.sendOnce(msg) != null) return true
+        quiet.remove(id)
+        return false
+    }
+
+    internal fun listScreens(done: (List<TvShow.Screen>) -> Unit): Boolean = askOnce("desktop.list_monitors", JSONObject()) { m ->
+        val rows = (m as? Incoming.Reply)?.data?.optJSONArray("monitors") ?: JSONArray()
+        done((0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.map { TvShow.Screen(it.optInt("index"), it.optString("name"), it.optBoolean("primary")) })
+    }
+
+    internal fun afterFraming(purpose: FramingPurpose) = when (purpose) {
+        FramingPurpose.PHOTO -> { CameraDesk.flow.shoot(); Unit }
+        FramingPurpose.COLOUR -> requestCapture("color.identify")
+        FramingPurpose.SCAN -> dailyAction(Daily(Op.SCAN))
+        FramingPurpose.CHECK, FramingPurpose.VIDEO -> Unit
+    }
 
     @Volatile private var colourJob: Any? = null
     private var glassesFactory: (() -> GlassesAdapter)? = null
@@ -185,6 +247,7 @@ object JarvisCore {
         if (initialized) return
         initialized = true
         app = context.applicationContext
+        CameraDesk.init(app)
         store = SecureStore(app)
         prefs = Prefs(app)
         daily = DailyStore(app)
@@ -222,7 +285,7 @@ object JarvisCore {
                 linkState = state; linkDetail = detail
                 if (state != LinkState.CONNECTED) voice.pcLost()
                 if (state == LinkState.AUTH_FAILED || state == LinkState.REPLACED) note(detail)
-                if (state != LinkState.CONNECTED) memoryState = "offline"
+                if (state != LinkState.CONNECTED) { memoryState = "offline"; pcSlideshow = null; CameraDesk.tv.linkLost() }
                 ui?.onStateChanged(); dataChanged()
             }.let { }
 
@@ -268,7 +331,7 @@ object JarvisCore {
         }
         when (m) {
             is Incoming.Welcome -> {
-                pcName = m.pcName; pcVoice = m.voice; voice.pcChanged()
+                pcName = m.pcName; pcVoice = m.voice; pcSlideshow = m.slideshow; voice.pcChanged()
                 note("Connected to ${m.pcName}. PC voice: " + if (m.voice.available) "${m.voice.engine} ${m.voice.voice}" else m.voice.reason.ifBlank { "not offered" })
                 sendGlassesStatus(); refreshPcData(); ui?.onStateChanged(); dataChanged()
             }
@@ -296,6 +359,11 @@ object JarvisCore {
             is Incoming.ConfirmRequest -> {
                 note("אישור נדרש (${m.risk}): ${m.summary}")
                 clearFollowup()
+                // A yes that was meant for the camera must never reach the PC, so close that conversation first.
+                val cameraAsked = CameraDesk.pcApprovalArrived()
+                if (cameraAsked || onPcApproval != null) voice.stop()
+                onPcApproval?.invoke()
+                if (listening) speech.cancel()
                 pendingConfirm = m
                 assistant.confirmNeeded(m.summary, listOf(CcAction("confirm.yes", "אישור"), CcAction("confirm.no", "ביטול", true)))
                 val left = (m.expiresAt * 1000 - System.currentTimeMillis()).toLong().coerceIn(1_000, 300_000)
@@ -320,6 +388,8 @@ object JarvisCore {
         val t = text.trim()
         if (t.isEmpty()) return
         if (pendingConfirm != null) return
+        if (localAnswers?.invoke(t) == true) return
+        if (CameraDesk.heard(t)) return
         if (MessageFollowup.isQuestion(t)) { answerFollowup(); return }
         dialogue.input(t, nowMs())?.let { choice ->
             followSerial++
@@ -605,14 +675,14 @@ object JarvisCore {
             assistant.failed("Vision is switched off in Settings.")
             speakLine("Vision is switched off, sir.", "הראייה כבויה בהגדרות."); return
         }
-        if (videoBusy || colourJob != null) return
-        val lens = glasses as? LensMooGlasses
-        if (purpose == "color.identify" && (lens != null || glassesFactory != null && glasses == null)) {
-            if (lens?.connected != true) {
+        if (lens.holder != null) { sayHebrew(cameraRefusal()); return }
+        val link = glasses as? LensMooGlasses
+        if (purpose == "color.identify" && (link != null || glassesFactory != null && glasses == null)) {
+            if (link?.connected != true) {
                 assistant.failed("Wait for the glasses to connect.")
                 return
             }
-            readLensColour(lens)
+            readLensColour(link)
             return
         }
         assistant.working("vision", "Looking")
@@ -862,7 +932,7 @@ object JarvisCore {
     private val phoneScan = CcAction("daily.phone", "סריקה בטלפון")
 
     internal fun dailyAction(task: Daily) {
-        if (videoBusy || pendingConfirm != null || colourJob != null) return
+        if (pendingConfirm != null || colourJob != null) return
         if (task.key.length > 64 || task.detail.length > 220) {
             dailyReply("בחר שם קצר יותר ותיאור של עד 220 תווים.")
             return
@@ -899,13 +969,14 @@ object JarvisCore {
                     dailyReply("קודם כוון לפריט הראשון ואמור שמור צבע.")
                     return
                 }
-                val lens = glasses as? LensMooGlasses
-                if (lens?.connected != true) {
+                if (lens.holder != null) { dailyReply(cameraRefusal()); return }
+                val link = glasses as? LensMooGlasses
+                if (link?.connected != true) {
                     if (task.op == Op.SCAN) dailyReply("אין חיבור למשקפיים. אפשר לסרוק בטלפון.", phoneScan)
                     else dailyReply("חבר את המשקפיים תחילה.", CcAction("glasses.connect","חיבור"))
                     return
                 }
-                readLensColour(lens, task)
+                readLensColour(link, task)
             }
         }
     }
@@ -955,8 +1026,10 @@ object JarvisCore {
         dailyReply(line, CcAction("daily.product", "פרטי מוצר"), CcAction("shopping", "הרשימה"))
     }
 
-    private fun readLensColour(lens: LensMooGlasses, task: Daily? = null) {
-        val ticket = Any()
+    private fun readLensColour(link: LensMooGlasses, task: Daily? = null) {
+        val ticket = lens.acquire(if (task?.op == Op.SCAN) CameraLease.Use.SCAN else if (task?.op == Op.PHOTO) CameraLease.Use.STILL else CameraLease.Use.COLOUR)
+            ?: return dailyReply(cameraRefusal())
+        val at = aim
         colourJob = ticket
         val mode = when (task?.op) {
             Op.PHOTO -> GlassesColour.Mode.PHOTO
@@ -971,13 +1044,13 @@ object JarvisCore {
         speech.hold()
         io.execute {
             val result = try {
-                GlassesColour.sample(lens, mode) { colourJob === ticket && prefs.visionAllowed && lens.connected }
-            } catch (_: Exception) { null }
+                GlassesColour.sample(link, mode, at) { colourJob === ticket && prefs.visionAllowed && link.connected }
+            } catch (_: Exception) { null } finally { ticket.release() }
             main.post {
                 speech.release()
                 if (colourJob !== ticket) return@post
                 colourJob = null
-                if (!prefs.visionAllowed || glasses !== lens) {
+                if (!prefs.visionAllowed || glasses !== link) {
                     assistant.stop()
                     return@post
                 }
@@ -1008,21 +1081,23 @@ object JarvisCore {
     }
 
     private fun capture(req: Incoming.CaptureRequest) {
-        if (videoBusy) { assistant.failed("המצלמה מצלמת וידאו."); return }
         val g = glasses
         if (g != null && g.connected) {
+            val ticket = lens.acquire(CameraLease.Use.REMOTE) ?: run { assistant.failed(cameraRefusal()); return }
             note("מצלם במשקפיים…")
             io.execute {
                 try {
                     val jpeg = g.capturePhoto()
-                    main.post { deliverImage(jpeg, req) }
+                    main.post {
+                        if (prefs.visionAllowed) deliverImage(jpeg, req) else assistant.failed("הראייה כובתה. התמונה לא נשלחה.")
+                    }
                 } catch (e: GlassesException) {
                     main.post {
                         note("צילום במשקפיים נכשל: ${e.messageHe}")
                         speakLine("The glasses couldn't take the picture, sir.", e.messageHe)
                         if (ui?.requestPhoneCamera(req) != true) assistant.failed(e.messageHe)
                     }
-                }
+                } finally { ticket.release() }
             }
             return
         }
@@ -1111,6 +1186,7 @@ object JarvisCore {
     fun disconnectGlasses() {
         reference = null
         cancelColour()
+        CameraDesk.disconnected()
         glassesFactory = null
         val g = glasses
         glasses = null
@@ -1125,12 +1201,17 @@ object JarvisCore {
         when (ev) {
             GlassesEvent.AiButton -> {
                 validation?.aiButtonLatch?.let { it.countDown(); return }
+                val own = Gesture(Signal.SPP)
+                if (learned(own) || tested(own, true, false)) return
+                // Mapped to Photo it photographs while the shutter mode is on. Otherwise it talks, as always.
+                if (CameraDesk.photoGesture == own && CameraDesk.keys.active) { CameraDesk.key(own, spp = true); return }
                 connection?.send(Messages.glassesEvent("ai_button"))
                 pushToTalk()
             }
             GlassesEvent.PhotoButton -> connection?.send(Messages.glassesEvent("photo_button"))
             is GlassesEvent.Disconnected -> if (glasses === g) {
                 glassesBattery = null; glasses = null; glassesDetail = "המשקפיים התנתקו: ${ev.reason}"
+                CameraDesk.disconnected()
                 note(glassesDetail); speakLine("The glasses have disconnected, sir. I'm trying to reconnect.", "המשקפיים התנתקו. מנסה להתחבר מחדש.")
                 sendGlassesStatus(); ui?.onStateChanged(); dataChanged(); scheduleGlassesRetry()
             }
@@ -1183,7 +1264,9 @@ object JarvisCore {
     private var buttons: MediaButtonClaim? = null
     private var learning: ((Gesture) -> Unit)? = null
     private var cancelLearning: Runnable? = null
-    private var lastGestureTalk = 0L
+    /** Settings key test: shows what arrives and does nothing with it. */
+    internal var keyTest: ((Gesture, String) -> Unit)? = null
+        set(v) { field = v; CameraDesk.testSource(v != null); if (v != null && buttons != null && !musicPlaying) buttons?.claim(); applyGesturePrefs(reclaim = v != null) }
 
     val talkGesture: Gesture? get() = prefs.talkGesture?.let(Gesture::decode)
     /** "off", "held" (taps reach JARVIS) or "music" (a music app played since and has the keys). */
@@ -1192,7 +1275,7 @@ object JarvisCore {
     /** Claims or releases the media keys to match the settings. With [reclaim], takes them back unless music plays. */
     fun applyGesturePrefs(reclaim: Boolean = false) {
         if (!initialized) return
-        val want = learning != null || (prefs.glassesTalk && talkGesture != null)
+        val want = learning != null || keyTest != null || CameraDesk.wantsMediaKeys || (prefs.glassesTalk && talkGesture != null)
         val b = buttons
         when {
             !want -> { b?.release(); buttons = null }
@@ -1205,20 +1288,28 @@ object JarvisCore {
     private fun onGlassesKey(hit: KeyHit) {
         val signal = MediaKeys.signal(hit.code) ?: return
         val g = Gesture(signal, 1, hit.long)
-        val now = android.os.SystemClock.uptimeMillis()
-        learning?.let { done ->
-            learning = null; cancelLearning?.let(main::removeCallbacks); cancelLearning = null
-            lastGestureTalk = now   // a second key from the same gesture must not start talking straight away
-            prefs.talkGesture = g.encode()
-            done(g); applyGesturePrefs(); return
-        }
-        if (!prefs.glassesTalk || g != talkGesture || now - lastGestureTalk < 1500) return
-        lastGestureTalk = now
-        pushToTalk()
+        val transport = hit.source == "transport"
+        if (learned(g) || tested(g, false, transport)) return
+        CameraDesk.key(g, spp = false, transport = transport)
     }
 
-    /** Waits up to [timeoutMs] for one glasses gesture and saves it as the talk gesture; null on timeout. */
-    fun learnTalkGesture(timeoutMs: Long = 12_000, done: (Gesture?) -> Unit) {
+    private fun learned(g: Gesture): Boolean {
+        val done = learning ?: return false
+        learning = null; cancelLearning?.let(main::removeCallbacks); cancelLearning = null
+        CameraDesk.keys.swallow()   // a second key from the same gesture must not act straight away
+        done(g); applyGesturePrefs()
+        return true
+    }
+
+    private fun tested(g: Gesture, spp: Boolean, transport: Boolean): Boolean {
+        val show = keyTest ?: return false
+        CameraDesk.keys.swallow()
+        show(g, CameraDesk.describeSource(spp, transport))
+        return true
+    }
+
+    /** Waits up to [timeoutMs] for one gesture; null on timeout. The caller decides what it is mapped to. */
+    fun learnGesture(timeoutMs: Long = 12_000, done: (Gesture?) -> Unit) {
         cancelLearning?.let(main::removeCallbacks)
         val cancel = Runnable { if (learning != null) { learning = null; cancelLearning = null; applyGesturePrefs(); done(null) } }
         cancelLearning = cancel
@@ -1275,11 +1366,15 @@ object JarvisCore {
 
         override fun onListening(active: Boolean, mode: SpeechIO.Mode) {
             listening = active
-            if (active && mode == SpeechIO.Mode.COMMAND) assistant.listeningStarted()
+            if (active && mode == SpeechIO.Mode.COMMAND) { CameraDesk.flow.speechStarted(); assistant.listeningStarted() }
             ui?.onStateChanged()
         }
 
-        override fun onListenEnded(heard: Boolean, mode: SpeechIO.Mode) { if (mode == SpeechIO.Mode.COMMAND) assistant.listeningStopped(heard) }
+        override fun onListenEnded(heard: Boolean, mode: SpeechIO.Mode) {
+            if (mode != SpeechIO.Mode.COMMAND) return
+            assistant.listeningStopped(heard)
+            CameraDesk.flow.speechEnded()
+        }
         override fun onPartial(text: String) = assistant.partialTranscript(text)
         override fun onLevel(level: Float) { if (assistant.view.phase == Phase.LISTENING) observers.toList().forEach { it.onLevel(level) } }
         override fun onSpeakProgress(word: Int) = observers.toList().forEach { it.onSpeakProgress(word) }

@@ -63,7 +63,14 @@ class LensMooGlasses(
         }
     }
 
-    override fun capturePhoto(): ByteArray {
+    /** The paired device this link uses, or null for a test transport. */
+    internal var address: String? = null
+        private set
+
+    override fun capturePhoto(): ByteArray = capturePhoto {}
+
+    /** [onShutter] runs when the glasses reported that the picture was taken, before its transfer. */
+    internal fun capturePhoto(onShutter: () -> Unit): ByteArray {
         var s = session ?: throw GlassesException("המשקפיים לא מחוברים")
         if (freshSessionPerCapture) {
             s.close()
@@ -74,7 +81,7 @@ class LensMooGlasses(
             }
             session = s
         }
-        return s.capture()
+        return s.capture(onShutter)
     }
 
     override fun battery(): Int? = session?.battery()
@@ -94,7 +101,7 @@ class LensMooGlasses(
         @SuppressLint("MissingPermission")
         fun bluetooth(device: BluetoothDevice, ownerId: String): LensMooGlasses {
             val name = runCatching { device.name }.getOrNull() ?: device.address
-            return LensMooGlasses(name, ownerId) { openTransport(device) }
+            return LensMooGlasses(name, ownerId) { openTransport(device) }.also { it.address = device.address }
         }
 
         @SuppressLint("MissingPermission")

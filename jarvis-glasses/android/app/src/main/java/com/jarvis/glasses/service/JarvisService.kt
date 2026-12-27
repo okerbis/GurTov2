@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jarvis.glasses.R
+import com.jarvis.glasses.core.CameraDesk
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.ui.CommandCenterActivity
 
@@ -30,6 +31,8 @@ class JarvisService : Service() {
         JarvisCore.init(this)
         if (intent?.action == ACTION_STOP) {
             JarvisCore.prefs.glassesTalk = false
+            CameraDesk.stopAll()
+            JarvisCore.cancelColour()
             JarvisCore.speech.cancel()
             JarvisCore.setHandsFree(false)
             JarvisCore.releaseGestures()
@@ -52,7 +55,7 @@ class JarvisService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
-            .setContentText(getString(R.string.service_text))
+            .setContentText(if (CameraDesk.keys.active) "צילום בלחיצה במשקפיים פועל" else getString(R.string.service_text))
             .setContentIntent(open)
             .addAction(0, getString(R.string.stop), stop)
             .setOngoing(true)

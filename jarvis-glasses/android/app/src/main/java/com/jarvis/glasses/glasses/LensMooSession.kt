@@ -239,13 +239,14 @@ class LensMooSession(
     }
 
     /** Take one photo and download the JPEG (PR #32 LensMooPhotoFlow + LensMooCameraStop). */
-    fun capture(): ByteArray = synchronized(operations) {
+    fun capture(onShutter: () -> Unit = {}): ByteArray = synchronized(operations) {
         try {
             confirmCameraIdle()
             val before = listPhotos().toSet()
             events.clear()
             ok(request("57B0", byteArrayOf(), 3))
             waitEvent("57B1", byteArrayOf(1))
+            onShutter()
             confirmCameraIdle()
             val added = listPhotos().toSet() - before
             if (added.size != 1) throw GlassesException("לא הצלחתי לזהות את התמונה החדשה במשקפיים")

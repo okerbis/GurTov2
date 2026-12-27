@@ -110,7 +110,7 @@ button, input { -webkit-tap-highlight-color: transparent; }
 #rows[data-page="daily"] .row .n { font-weight: 500; }
 
 /* Daily shortcuts and navigation. Use text and outlines in addition to colour. */
-#quick { display: grid; grid-template-columns: 0.9fr 0.9fr 1.24fr 1fr; gap: 5px; flex: none; }
+#quick { display: grid; grid-template-columns: 0.8fr 1.05fr 1.05fr 0.95fr 0.95fr; gap: 5px; flex: none; }
 #quick button, #categories button { padding: 0 7px; min-height: 46px; border-radius: 15px; border: 1px solid #365672; background: #0b1e34; color: #d7eeff; font: 500 16px Heebo, sans-serif; }
 #quick #dailyBtn, #categories button[aria-pressed="true"] { background: #96e7fa; color: #001926; font-weight: 700; border-color: #d3f6ff; }
 #timerBtn.running { direction: ltr; font-variant-numeric: tabular-nums; border: 2px solid #9aeeff; background: #18374b; }
@@ -144,6 +144,15 @@ button, input { -webkit-tap-highlight-color: transparent; }
 .compact .acts { margin-left:0 !important; }
 :focus-visible { outline: 2px solid white; outline-offset:-3px; }
 
-#quick button { min-width: 0; padding: 0 3px; font-size: 15px; }
+#quick button { min-width: 0; padding: 0 2px; font-size: 15px; white-space: nowrap; }
+/* Camera strip: words and a frame, no meaning in colour. */
+#camera { flex: none; border: 2px solid #9aeeff; border-radius: 15px; background: #071727; padding: 8px 10px; }
+#camera[hidden] { display: none; }
+#cameraLine { display: flex; justify-content: space-between; gap: 10px; color: #eaf7ff; font: 500 16px Heebo, sans-serif; }
+#cameraTime { flex: none; font-variant-numeric: tabular-nums; color: #b6d1e5; }
+#cameraActs { display: grid; grid-template-columns: repeat(auto-fit,minmax(86px,1fr)); gap: 6px; margin-top: 7px; }
+#cameraActs .act { min-height: 44px; }
+#cameraActs:empty { display: none; }
+#photoBtn::before { content: ""; display:inline-block; margin-left: 4px; width: 9px; height: 7px; border: 2px solid currentColor; border-radius: 2px; }
 #videoBtn::before { content: ""; display:inline-block; margin-left: 5px; width: 9px; height: 9px; border-radius: 50%; background:#ff9f99; }
-@media (max-width: 360px) { #quick button { font-size: 14px; } #timerBtn.running { font-size: 13px; } }
+@media (max-width: 360px) { #quick button { font-size: 13px; } #timerBtn.running { font-size: 13px; } }

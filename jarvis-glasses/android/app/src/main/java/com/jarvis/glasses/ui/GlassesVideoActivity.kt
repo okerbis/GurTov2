@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.*
 import android.widget.*
+import com.jarvis.glasses.camera.CameraLease
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.vision.GlassesClip
 import com.jarvis.glasses.vision.StopReason
@@ -79,6 +80,13 @@ class GlassesVideoActivity : Activity() {
                 Toast.makeText(this@GlassesVideoActivity,"הדוח הועתק",Toast.LENGTH_SHORT).show()
             }
         }
+        // Start once, when the picture area exists, and never again after the screen is rebuilt.
+        val approved=state == null && intent.getBooleanExtra(START,false)
+        if (approved) display.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { h.removeCallback(this); display.post { if (!processing && saved == null) record() } }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, b: Int) {}
+            override fun surfaceDestroyed(h: SurfaceHolder) {}
+        })
         box.addView(details,row(48))
         box.addView(primary,row(54))
         box.addView(secondary,row(50))
@@ -96,7 +104,7 @@ class GlassesVideoActivity : Activity() {
     private fun record() {
         val surface = display.holder.surface
         if (!surface.isValid) { info.text="המסך עדיין לא מוכן. נסה שוב."; return }
-        val lens = JarvisCore.reserveVideo() ?: run { info.text="בדוק חיבור למשקפיים, הרשאת ראייה ושהמצלמה פנויה."; return }
+        val (lens, ticket) = JarvisCore.reserveLens(CameraLease.Use.VIDEO) ?: run { info.text=JarvisCore.cameraRefusal(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         details.visibility=View.GONE
         processing=true
@@ -120,7 +128,7 @@ class GlassesVideoActivity : Activity() {
                     // The clock belongs to recorded pictures, so it does not run while waiting for the first one.
                     runOnUiThread { if (capturing && s >= 0) title.text="מצלם  •  00:${s.toString().padStart(2,'0')}" }
                 } }.getOrNull()
-            } finally { JarvisCore.releaseVideo() }
+            } finally { ticket.release() }
             runOnUiThread {
                 capturing=false
                 processing=false
@@ -142,4 +150,9 @@ class GlassesVideoActivity : Activity() {
         },"DailyClip").start()
     }
     override fun onPause() { stopCapture(false); super.onPause() }
+
+    companion object {
+        /** Set only by the framing screen, after the user approved this one recording. */
+        const val START = "start"
+    }
 }

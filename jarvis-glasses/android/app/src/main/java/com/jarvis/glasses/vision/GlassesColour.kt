@@ -7,6 +7,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.SystemClock
+import com.jarvis.glasses.camera.Aim
 import com.jarvis.glasses.glasses.LensMooGlasses
 import java.util.concurrent.ArrayBlockingQueue
 
@@ -23,7 +24,7 @@ internal object GlassesColour {
         } finally { bitmap.recycle() }
     }
 
-    fun sample(glasses: LensMooGlasses, mode: Mode, active: () -> Boolean): Result? {
+    fun sample(glasses: LensMooGlasses, mode: Mode, aim: Aim = Aim.CENTRE, active: () -> Boolean): Result? {
         if (!active()) return null
         val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
@@ -67,7 +68,7 @@ internal object GlassesColour {
                             crop.left, crop.top, crop.width(), crop.height(),
                             f.getInteger(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL,
                             f.getInteger(MediaFormat.KEY_COLOR_STANDARD, 0) == MediaFormat.COLOR_STANDARD_BT709)
-                        val sample = frame.centre()
+                        val sample = frame.centre(aim)
                         when (mode) {
                             Mode.COLOUR -> result = Result(sample)
                             Mode.PHOTO -> if (result == null || now - first >= 320) result = Result(sample, encode(frame))

@@ -6,7 +6,7 @@ const html = fs.readFileSync(root + 'assets/cc/index.html','utf8');
 const code = fs.readFileSync(root + 'assets/cc/cc.js','utf8');
 const model = fs.readFileSync(root + 'java/com/jarvis/glasses/ui/CcModel.kt','utf8');
 const rows = [...model.matchAll(/tool\("([^"]+)", "([^"]+)"/g)].map(([,id,name]) => ({id,name,link:true}));
-assert.equal(rows.length,20);
+assert.equal(rows.length,25);
 function element() {
   const flags = new Set();
   return {
@@ -39,20 +39,29 @@ for (const [w,h,fold] of [[412,1006],[360,640],[320,360],[800,400],[412,1006,'ha
   const space=h-parseFloat(el.panel.style.top)-parseFloat(el.panel.style.bottom);
   assert.ok(space>=136,'insufficient space '+space);
   el.videoBtn.click(); assert.equal(messages.pop().id,'daily.video');
+  el.photoBtn.click(); assert.equal(messages.pop().id,'photo.shoot');
+  assert.ok(el.camera.hidden);
+  cc.apply({camera:{text:'מה לעשות עם התמונה?',seconds:30,actions:[{id:'photo.save:a1',label:'שמור'},{id:'photo.discard:a1',label:'מחק',danger:true}]}});
+  assert.ok(!el.camera.hidden && el.cameraTime.textContent.startsWith('30'));
+  now+=2000; tick(); assert.ok(el.cameraTime.textContent.startsWith('28'));
+  el.cameraActs.children[0].click(); assert.equal(messages.pop().id,'photo.save:a1');
+  cc.apply({actions:[{id:'confirm.yes',label:'אישור'}]});
+  assert.ok(el.camera.hidden,'a PC approval stands alone');
+  cc.apply({actions:[],camera:null}); assert.ok(el.camera.hidden && el.cameraTime.textContent==='');
   el.timerBtn.click(); assert.equal(messages.pop().id,'timer.open');
   el.claudeBtn.click(); assert.equal(messages.pop().id,'claude.menu');
   el.dailyBtn.click(); assert.equal(messages.pop().tab,'daily');
   cc.apply({tab:'daily',page:{id:'daily',title:'כלים',rows,back:true}});
   assert.ok(el.panel.hidden && !el.page.hidden && !el.categories.hidden);
-  assert.equal(el.rows.children.length,20);
+  assert.equal(el.rows.children.length,25);
   assert.ok(parseFloat(el.rows.style.top) >= parseFloat(el.categories.style.top)+44);
   const shown = new Set();
   for (let i=1;i<=5;i++) {
     el.categories.children[i].click();
-    assert.equal(el.rows.children.length,[0,8,5,3,3,3][i]);
+    assert.equal(el.rows.children.length,[0,13,5,4,3,3][i]);
     for (const row of el.rows.children) { row.children[0].click(); shown.add(messages.pop().id); }
   }
-  assert.equal(shown.size,20);
+  assert.equal(shown.size,25);
   el.back.click(); assert.equal(messages.pop().type,'back');
   cc.apply({tab:'command',page:null,timerMs:0});
   el.typeBtn.click(); assert.ok(!el.askForm.hidden && el.quick.hidden);
@@ -83,4 +92,4 @@ for (const [w,h,fold] of [[412,1006],[360,640],[320,360],[800,400],[412,1006,'ha
   assert.ok(!el.actions.hidden && el.quick.hidden && el.typeBtn.hidden);
   el.actions.children[1].click(); assert.equal(messages.pop().id,'confirm.no');
 }
-console.log('PASS: 5 geometries, 20 tools, filters, countdown, input, contextual actions, retiming, confirmation and cancellation');
+console.log('PASS: 5 geometries, 25 tools, photo button, camera strip, filters, countdown, input, contextual actions, retiming, confirmation and cancellation');

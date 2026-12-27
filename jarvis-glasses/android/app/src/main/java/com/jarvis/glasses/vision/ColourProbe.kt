@@ -1,5 +1,6 @@
 package com.jarvis.glasses.vision
 
+import com.jarvis.glasses.camera.Aim
 import com.jarvis.glasses.voice.Hebrew
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
@@ -27,11 +28,15 @@ internal object ColourProbe {
         }
         fun pixels() = IntArray(width * height) { i -> rgb(left + i % width, top + i / width) }
 
-        fun centre(): Sample {
+        /** Median around the middle, or around the calibrated [aim]. The sample never leaves the picture. */
+        fun centre(aim: Aim = Aim.CENTRE): Sample {
             val pixels = IntArray(121)
+            val at = aim.clamped()
+            val midX = width / 2 + (at.x * width).roundToInt()
+            val midY = height / 2 + (at.y * height).roundToInt()
             for (i in pixels.indices) {
-                val x = left + width / 2 + (i % 11 - 5) * width / 100
-                val row = top + height / 2 + (i / 11 - 5) * height / 100
+                val x = left + (midX + (i % 11 - 5) * width / 100).coerceIn(0, width - 1)
+                val row = top + (midY + (i / 11 - 5) * height / 100).coerceIn(0, height - 1)
                 pixels[i] = rgb(x, row)
             }
             val (r, g, b) = ColorNamer.medianRgb(pixels)

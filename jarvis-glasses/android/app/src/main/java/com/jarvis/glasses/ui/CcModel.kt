@@ -6,6 +6,7 @@ import com.jarvis.glasses.assist.CalendarEvent
 import com.jarvis.glasses.assist.CalendarSource
 import com.jarvis.glasses.assist.ReminderAlarms
 import com.jarvis.glasses.core.AssistantView
+import com.jarvis.glasses.core.CameraDesk
 import com.jarvis.glasses.core.CcAction
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.core.Phase
@@ -136,6 +137,15 @@ object CcModel {
         return o
     }
 
+    private fun shutterLine(): String {
+        val g = CameraDesk.photoGesture ?: return "עוד לא נבחרה מחווה"
+        return when {
+            !CameraDesk.keys.active -> "כבוי · ${g.label()}"
+            CameraDesk.wantsMediaKeys && JarvisCore.gestureState == "music" -> "נגן המוזיקה קיבל את הלחיצות. עצור אותו והפעל שוב"
+            else -> "פועל עוד ${CameraDesk.keys.minutesLeft} דקות · ${g.label()}"
+        }
+    }
+
     private fun glassesTalkLine(): String {
         val g = JarvisCore.talkGesture
         return when {
@@ -222,6 +232,11 @@ object CcModel {
             tool("timer.open", "טיימר", "אמור ״טיימר לחמש דקות״ או ״כמה זמן נשאר בטיימר?״"),
             tool("claude.menu", "Claude", if (core.pcConnected) "פתיחת האפליקציה או שאלה דרך המחשב" else "פתיחת האפליקציה · המחשב מנותק"),
             tool("lensConnect", "חיבור המשקפיים", if (connected) "מחוברים · ${core.glassesBattery?.let { "$it%" } ?: "בדוק סוללה"}" else core.glassesDetail.ifBlank { "סגור את LensMoo ובחר את המשקפיים" }),
+            tool("daily.still", "צילום תמונה", "אמור ״צלם תמונה״ או ״צלם ותשמור בגלריה״"),
+            tool("daily.frame", "בדיקת כיוון", "תמונה חיה לפני צילום, צבע או ברקוד. לא נשמרת"),
+            tool("daily.collect", "איסוף תמונות לאירוע", "אמור ״התחל אלבום״ ושם. נשמר בטלפון בלי שאלות"),
+            tool("daily.albums", "אלבומים והצגה בטלוויזיה", "סקירה, מחיקה והצגה דרך המחשב באישור"),
+            tool("daily.shutter", "צילום בלחיצה במשקפיים", shutterLine()),
             tool("daily.video", "וידאו מהמשקפיים", "צילום עד דקה ללא קול ושמירה בגלריה"),
             tool("daily.battery", "בדיקת סוללה", "אמור ״כמה סוללה נשארה במשקפיים?״"),
             tool("daily.colour", "זיהוי צבע", "כוון למרכז משטח אחד באור אחיד"),
@@ -291,6 +306,11 @@ object CcModel {
             sw("glassesTalk", "דיבור בלחיצה במשקפיים", glassesTalkLine(), p.glassesTalk && JarvisCore.talkGesture != null),
             if (!p.glassesTalk || JarvisCore.talkGesture == null) null else row("talkGesture", "Talk gesture",
                 JarvisCore.talkGesture!!.label(), acts = listOf(CcAction("learnGesture", "Teach again"))),
+            sw("shutter", "צילום בלחיצה במשקפיים", shutterLine(), CameraDesk.keys.active),
+            row("photoGesture", "מחווה לצילום", CameraDesk.photoGesture?.label() ?: "לא הוגדרה", acts = listOfNotNull(CcAction("learnPhoto", "למד מחווה"),
+                if (CameraDesk.photoGesture == null) null else CcAction("unmapPhoto", "הסר", true))),
+            row("keyTest", "בדיקת לחיצות", "מראה מה מגיע מהמשקפיים. לא מצלם", link = true),
+            row("aim", "כיול לזיהוי צבע", if (p.aimAt == null) "לא הוגדר · נקבע במסך בדיקת הכיוון" else if (p.aimOn) "פועל" else "כבוי", link = true),
             if (!hasNotificationHub) null else sw("notes", "Watch notifications", if (NotificationCenter.hasAccess(c)) "Only the apps you choose" else "Needs notification access", p.watchNotifications),
             sw("english", "Always answer in English", "Whatever language you speak", p.alwaysEnglish),
             sw("alerts", "Proactive alerts", if (hasNotificationHub) "Announce messages and reminders" else "Announce reminders", p.proactiveAlerts),

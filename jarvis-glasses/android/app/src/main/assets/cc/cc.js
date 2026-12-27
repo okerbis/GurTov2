@@ -178,6 +178,29 @@
     button.classList.toggle('running', n > 0);
     if (n && !U.paused) timerTick = setTimeout(countdown, 500);
   }
+  // The camera strip: what the picture, album or show is doing, its own buttons and the seconds left to answer.
+  let cameraUntil = 0, cameraTick;
+  function cameraCountdown() {
+    clearTimeout(cameraTick);
+    const n = Math.max(0, Math.ceil((cameraUntil - performance.now()) / 1000));
+    $('cameraTime').textContent = n ? n + ' שנ׳' : '';
+    if (n && !U.paused) cameraTick = setTimeout(cameraCountdown, 500);
+  }
+  function renderCamera() {
+    const c = S.camera, box = $('camera'), confirming = (S.actions || []).some(a => a.id === 'confirm.yes');
+    box.hidden = !c || confirming || U.typing;
+    const line = c ? c.text : '';
+    if ($('cameraText').textContent !== line) $('cameraText').textContent = line;
+    const acts = $('cameraActs');
+    acts.replaceChildren();
+    ((c && c.actions) || []).forEach((a) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'act' + (a.danger ? ' danger' : ''); b.textContent = a.label;
+      b.addEventListener('click', () => post({ type: 'action', id: a.id }));
+      acts.appendChild(b);
+    });
+  }
+  $('photoBtn').addEventListener('click', () => post({type:'action',id:'photo.shoot'}));
   $('dailyBtn').addEventListener('click', () => post({type:'tab',tab:'daily'}));
   $('videoBtn').addEventListener('click', () => post({type:'action',id:'daily.video'}));
   $('timerBtn').addEventListener('click', () => post({type:'action',id:'timer.open'}));
@@ -204,6 +227,7 @@
       acts.appendChild(b);
     });
     acts.hidden = !(S.actions && S.actions.length);
+    renderCamera();
     placeCore();
   }
 
@@ -234,9 +258,9 @@
   // ------------------------------------------------------------------------------------------- list pages
   let rowMarks = [];          // {y, hot} in stage units, consumed by the orbit drawing
   const groups = [
-    ['הכול', null], ['משקפיים', ['lensConnect','daily.video','daily.battery','daily.colour','daily.sample','daily.compare','daily.photo','daily.scan']],
+    ['הכול', null], ['משקפיים', ['lensConnect','daily.still','daily.frame','daily.collect','daily.albums','daily.shutter','daily.video','daily.battery','daily.colour','daily.sample','daily.compare','daily.photo','daily.scan']],
     ['קניות', ['shopping','daily.scan','daily.phone','daily.price','daily.products']],
-    ['זיכרון', ['daily.journal','daily.note','daily.photo']], ['תסריט', ['daily.edit','daily.first','daily.again']],
+    ['זיכרון', ['daily.journal','daily.note','daily.photo','daily.albums']], ['תסריט', ['daily.edit','daily.first','daily.again']],
     ['טלפון', ['daily.follow','timer.open','claude.menu']]
   ];
   let category = 0;
@@ -600,6 +624,7 @@
       if ('phase' in next && next.phase !== S.phase) { if (!('status' in next)) next.status = ''; if (!('hint' in next)) next.hint = ''; }
       S = Object.assign({}, S, next);
       if ('timerMs' in next) { timerUntil = performance.now() + Math.max(0,Number(next.timerMs) || 0); countdown(); }
+      if ('camera' in next) { cameraUntil = performance.now() + 1000 * Math.max(0, Number(next.camera && next.camera.seconds) || 0); cameraCountdown(); }
       if (!S.labels) S.labels = {};
       if (tabChanged || pageIdChanged) U.open = -1;
       renderLabels(); renderPanel();
@@ -612,7 +637,7 @@
     /** The TTS engine reached word n (1-based) of the current reply. */
     reveal(n) { U.driven = true; if (U.revealed >= 0) { U.revealed = Math.max(U.revealed, n | 0); renderReply(); } },
     /** Stop all animation while the app is in the background. */
-    pause(on) { U.paused = !!on; countdown(); run(); },
+    pause(on) { U.paused = !!on; countdown(); cameraCountdown(); run(); },
     /** Window geometry from the app: fold state, hinge band and system-bar insets in CSS px. */
     layout(json) { U.layout = Object.assign(U.layout, typeof json === 'string' ? JSON.parse(json) : json); applyGeo(); renderPage(); },
     /** Close the keyboard input (e.g. after the app consumed it). */

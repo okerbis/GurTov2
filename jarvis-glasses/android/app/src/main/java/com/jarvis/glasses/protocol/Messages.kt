@@ -53,12 +53,21 @@ data class PcVoiceInfo(val available: Boolean = false, val engine: String = "", 
     }
 }
 
+/** Album slideshow limits from `features.slideshow`; null on a PC agent that cannot present albums. */
+data class SlideshowInfo(val maxImages: Int, val maxImageBytes: Int) {
+    companion object {
+        fun parse(o: JSONObject?): SlideshowInfo? = o?.takeIf { it.optBoolean("available", false) }
+            ?.let { SlideshowInfo(it.optInt("max_images"), it.optInt("max_image_bytes")) }?.takeIf { it.maxImages > 0 && it.maxImageBytes > 0 }
+    }
+}
+
 /** Parsed PC → client message. Unknown types are kept as [Incoming.Other]. */
 sealed class Incoming {
     abstract val inReplyTo: String?
 
     data class Welcome(val deviceId: String, val pcName: String, val serverVersion: String,
-                       override val inReplyTo: String? = null, val voice: PcVoiceInfo = PcVoiceInfo()) : Incoming()
+                       override val inReplyTo: String? = null, val voice: PcVoiceInfo = PcVoiceInfo(),
+                       val slideshow: SlideshowInfo? = null) : Incoming()
     data class Reply(val speech: String, val data: JSONObject, val silent: Boolean,
                      override val inReplyTo: String?) : Incoming()
     data class CaptureRequest(val purpose: String, val question: String?, val label: String?, val screen: Int?,
@@ -85,7 +94,8 @@ sealed class Incoming {
             val reply = o.str("in_reply_to")?.takeIf { it.isNotEmpty() }
             return when (val type = o.optString("type")) {
                 "welcome" -> Welcome(o.optString("device_id"), o.optString("pc_name"), o.optString("server_version"),
-                    voice = PcVoiceInfo.parse(o.optJSONObject("features")?.optJSONObject("speech")))
+                    voice = PcVoiceInfo.parse(o.optJSONObject("features")?.optJSONObject("speech")),
+                    slideshow = SlideshowInfo.parse(o.optJSONObject("features")?.optJSONObject("slideshow")))
                 "reply" -> Reply(o.optString("speech"), o.optJSONObject("data") ?: JSONObject(),
                     o.optBoolean("silent", false), reply)
                 "capture_request" -> CaptureRequest(o.optString("purpose", "identify"), o.str("question"),

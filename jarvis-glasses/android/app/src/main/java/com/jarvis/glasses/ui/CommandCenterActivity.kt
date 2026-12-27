@@ -64,6 +64,11 @@ import com.jarvis.glasses.assist.CalendarSource
 import com.jarvis.glasses.assist.ReminderAlarms
 import com.jarvis.glasses.core.AssistantView
 import com.jarvis.glasses.core.CcAction
+import com.jarvis.glasses.camera.FramingPurpose
+import com.jarvis.glasses.camera.PhotoAction
+import com.jarvis.glasses.core.CameraDesk
+import com.jarvis.glasses.glasses.Gesture
+import com.jarvis.glasses.glasses.GestureBindings
 import com.jarvis.glasses.core.JarvisCore
 import com.jarvis.glasses.core.Phase
 import com.jarvis.glasses.notify.NotificationCenter
@@ -293,11 +298,13 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         if (!ready) return
         if (!building.compareAndSet(false, true)) { rebuildAgain.set(true); return }
         val t = tab
+        val cam = camera()
         bg.execute {
             val snap = runCatching {
                 JSONObject().put("labels", CcModel.labels(this)).put("tab", t)
                     .put("timerMs", LocalTimer.remaining(this))
                     .put("page", CcModel.page(this, t) ?: JSONObject.NULL).put("lowPower", lowPower)
+                    .put("camera", cam ?: JSONObject.NULL)
             }.getOrNull()
             main.post {
                 building.set(false)
@@ -305,6 +312,12 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 if (rebuildAgain.getAndSet(false) || t != tab) refresh()
             }
         }
+    }
+
+    /** What the camera, an album or the TV show is doing now. Read on the main thread, where it changes. */
+    private fun camera(): JSONObject? = CameraDesk.view()?.let { v ->
+        JSONObject().put("text", v.text).put("seconds", v.secondsLeft ?: JSONObject.NULL)
+            .put("actions", org.json.JSONArray(v.actions.map { JSONObject().put("id", it.id).put("label", it.label).put("danger", it.danger) }))
     }
 
     private fun openTab(t: String) {
@@ -460,6 +473,9 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             id.startsWith("follow.") -> core.followAction(id)
             id.startsWith("timer.") || id.startsWith("claude.") -> phoneTool(id)
             id.startsWith("daily.") -> dailyTool(id)
+            id == "photo.shoot" -> withLens { CameraDesk.action(id) }
+            id.startsWith("photo.album:") -> chooseAlbum(id.substringAfter(':'))
+            CAMERA_IDS.any(id::startsWith) -> CameraDesk.action(id)
             id == "shopping" -> shoppingList()
             id == "glasses.connect" -> lensConnect()
             id == "glasses.disconnect" -> { core.disconnectGlasses(); core.assistant.stop() }
@@ -503,12 +519,14 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "wake" -> if (!on) JarvisCore.setHandsFree(false) else ensure(backgroundPermissions()) {
                 JarvisCore.setHandsFree(true); JarvisService.start(this)
             }
-            "vision" -> { p.visionAllowed = on; if (!on) JarvisCore.cancelColour() }
+            "vision" -> { p.visionAllowed = on; if (!on) { JarvisCore.cancelColour(); CameraDesk.visionOff() } }
             "voice" -> { p.speakReplies = on; if (!on) JarvisCore.voice.stop() }
             "george" -> { p.pcVoice = on; JarvisCore.voice.stop(); JarvisCore.applyVoicePrefs() }
             "voiceFallback" -> { p.phoneVoiceFallback = on; JarvisCore.applyVoicePrefs() }
             "glassesTalk" -> if (!on) { p.glassesTalk = false; JarvisCore.applyGesturePrefs() }
-                else ensure(backgroundPermissions()) { learnGesture() }
+                else ensure(backgroundPermissions()) { learnGesture(GestureBindings.Slot.TALK) }
+            "shutter" -> if (!on) CameraDesk.stopShutter() else if (CameraDesk.photoGesture == null) learnGesture(GestureBindings.Slot.PHOTO)
+                else ensure(backgroundPermissions()) { CameraDesk.startShutter(); refresh() }
             "notes" -> { p.watchNotifications = on; NotificationCenter.preferencesChanged(); if (on && !NotificationCenter.hasAccess(this)) notificationOnboarding() }
             "english" -> p.alwaysEnglish = on
             "alerts" -> p.proactiveAlerts = on
@@ -537,6 +555,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "notifyApps" -> openTab("notifyApps")
             "calendar", "calendarAccess" -> if (!CalendarSource.granted(this)) ensure(listOf(Manifest.permission.READ_CALENDAR)) { refresh() }
                 else openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            "keyTest" -> keyTest()
+            "aim" -> openFraming(FramingPurpose.CHECK)
             "grant", "notifyAccess" -> notificationOnboarding()
             "restricted" -> openAppInfo()
             "add" -> addReminderDialog()
@@ -580,7 +600,9 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 openTab("command")
                 JarvisCore.command("memory.forget", JSONObject().put("id", mid), "memory", "Forget")
             }
-            "settings" -> if (id == "learnGesture") ensure(backgroundPermissions()) { learnGesture() }
+            "settings" -> if (id == "learnGesture") ensure(backgroundPermissions()) { learnGesture(GestureBindings.Slot.TALK) }
+            else if (id == "learnPhoto") learnGesture(GestureBindings.Slot.PHOTO)
+            else if (id == "unmapPhoto") { CameraDesk.bindings = CameraDesk.bindings.copy(photo = null); refresh() }
             else if (id == "voiceTest") {
                 openTab("command")
                 JarvisCore.voiceTest()
@@ -718,15 +740,20 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
         val core = JarvisCore
         fun run(op: Op) { openTab("command"); core.dailyAction(Daily(op)) }
         when (id) {
-            "daily.video" -> when {
-                core.pendingConfirm != null -> openTab("command")
-                !core.prefs.visionAllowed -> toast("הפעל ראייה בהגדרות כדי לצלם.")
-                core.glasses !is LensMooGlasses || core.glasses?.connected != true -> {
-                    toast("חבר את המשקפיים ואז לחץ שוב על וידאו.")
-                    lensConnect()
-                }
-                else -> startActivity(Intent(this,GlassesVideoActivity::class.java))
+            "daily.video" -> withLens { startActivity(Intent(this,GlassesVideoActivity::class.java)) }
+            "daily.still" -> withLens {
+                choose("מה לעשות עם התמונה?", listOf<Pair<String, PhotoAction?>>("צלם ואז שאל אותי" to null, "צלם ושמור בגלריה" to PhotoAction.Save,
+                    "צלם וזהה צבע" to PhotoAction.Colour, "צלם ובקש תיאור מהמחשב" to PhotoAction.Describe)) { a -> openTab("command"); CameraDesk.flow.shoot(a) }
             }
+            "daily.frame" -> choose("בדיקת כיוון", FramingPurpose.entries.map { (if (it == FramingPurpose.CHECK) "בדיקה בלבד" else "לפני ${it.he}") to it }) { openFraming(it) }
+            "daily.albums" -> openAlbum(null, false)
+            "daily.collect" -> if (CameraDesk.flow.collection != null) { openTab("command"); toast("כבר יש איסוף פעיל. הכפתורים במסך הבית.") } else withLens {
+                editDaily("איסוף תמונות לאלבום", "כל תמונה תישמר באלבום בטלפון בלי לשאול. תן שם לאירוע.", CameraDesk.defaultName()) { name ->
+                    val label = name.trim()
+                    if (label.length !in 1..40) false else { openTab("command"); CameraDesk.collect(label); true }
+                }
+            }
+            "daily.shutter" -> openTab("settings")
             "daily.follow" -> followSettings()
             "daily.colour" -> if (core.glasses is LensMooGlasses && core.glasses?.connected == true) {
                 openTab("command")
@@ -788,6 +815,38 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 }
             }
             "daily.journal" -> journal()
+        }
+    }
+
+    /** Runs [task] when the glasses camera can be used, and otherwise says what is missing. */
+    private fun withLens(task: () -> Unit) {
+        val core = JarvisCore
+        when {
+            core.pendingConfirm != null -> openTab("command")
+            !core.prefs.visionAllowed -> toast("הפעל ראייה בהגדרות כדי לצלם.")
+            core.glasses !is LensMooGlasses || core.glasses?.connected != true -> { toast("חבר את המשקפיים ואז לחץ שוב."); lensConnect() }
+            else -> task()
+        }
+    }
+
+    override fun openFraming(purpose: FramingPurpose): Boolean { withLens { startActivity(FramingActivity.intent(this, purpose)) }; return true }
+    override fun openAlbum(id: String?, present: Boolean): Boolean { startActivity(AlbumActivity.intent(this, id, present)); return true }
+
+    /** The picture stays the one the button named, even if another arrives while the list is open. */
+    private fun chooseAlbum(shot: String) {
+        if (!CameraDesk.flow.keep(shot)) return toast("התמונה הזו כבר לא זמינה.")
+        fun put(name: String) { if (!CameraDesk.flow.instruct(PhotoAction.Album(name), shot)) toast("התמונה הזו כבר לא זמינה.") }
+        bg.execute {
+            val names = runCatching { CameraDesk.albums.all().map { it.name } }.getOrDefault(emptyList())
+            main.post {
+                if (isDestroyed) return@post
+                choose("לאיזה אלבום להוסיף?", listOf<Pair<String, String?>>("אלבום חדש" to null) + names.map { it to it }) { name ->
+                    if (name != null) put(name) else editDaily("אלבום חדש", "שם של עד 40 תווים.", CameraDesk.defaultName()) { t ->
+                        val label = t.trim()
+                        if (label.length !in 1..40) false else { put(label); true }
+                    }
+                }
+            }
         }
     }
 
@@ -983,23 +1042,48 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
     }
 
     // ------------------------------------------------------------------------- glasses gestures
-    /** Learns one gesture and turns "Glasses tap talks to JARVIS" on. Nothing changes if no tap arrives. */
-    private fun learnGesture() {
-        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("בחירת מחווה להפעלת ג׳רוויס")
-            .setMessage("עצור מוזיקה והקש או החלק פעם אחת על המשקפיים כדי ללמד את ג׳רוויס את המחווה.")
+    /** Learns one gesture for one action. Nothing changes and nothing is photographed if no tap arrives. */
+    private fun learnGesture(slot: GestureBindings.Slot) {
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("בחירת מחווה ל${slot.he}")
+            .setMessage("עצור מוזיקה והקש או החלק פעם אחת על המשקפיים. הלימוד לא מצלם ולא מקשיב." +
+                if (slot == GestureBindings.Slot.PHOTO) "\n\nכפתור הצילום הפיזי שומר תמונה במשקפיים עצמם, וייתכן שהוא לא יזוהה כאן." else "")
             .setNegativeButton("ביטול") { _, _ -> JarvisCore.stopLearningGesture() }
             .setOnCancelListener { JarvisCore.stopLearningGesture() }
             .show()
-        JarvisCore.learnTalkGesture { g ->
+        JarvisCore.learnGesture { g ->
             if (dialog.isShowing) dialog.dismiss()
             if (g == null) toast("לא התקבלה לחיצה. עצור את המוזיקה ונסה שוב.")
-            else {
-                JarvisCore.prefs.glassesTalk = true
-                JarvisCore.applyGesturePrefs()
-                JarvisService.start(this)   // keeps taps and the microphone working with the screen off
-                toast("${g.label()} now starts a voice command.")
+            else when (val change = CameraDesk.bindings.bind(slot, g)) {
+                is GestureBindings.Change.Ok -> bound(slot, g, change.next)
+                is GestureBindings.Change.Conflict -> if (!isDestroyed) AlertDialog.Builder(this, DIALOG).setTitle("המחווה כבר בשימוש")
+                    .setMessage("${g.label()} משמשת עכשיו ל${change.with.he}. להעביר אותה ל${slot.he}? ${change.with.he} יישאר בלי מחווה.")
+                    .setPositiveButton("העבר") { _, _ ->
+                        (CameraDesk.bindings.bind(slot, g, replace = true) as? GestureBindings.Change.Ok)?.let { bound(slot, g, it.next) }
+                    }.setNegativeButton("השאר", null).show()
             }
             refresh()
+        }
+    }
+
+    private fun bound(slot: GestureBindings.Slot, g: Gesture, next: GestureBindings) {
+        if (slot == GestureBindings.Slot.TALK) JarvisCore.prefs.glassesTalk = true
+        CameraDesk.bindings = next
+        if (slot == GestureBindings.Slot.TALK) JarvisService.start(this)   // keeps taps and the microphone working with the screen off
+        toast(if (slot == GestureBindings.Slot.TALK) "${g.label()} מפעילה עכשיו פקודה קולית." else "${g.label()} נשמרה לצילום. הפעל צילום בלחיצה כשתרצה.")
+        refresh()
+    }
+
+    /** Shows each key as it arrives. No picture, no microphone, nothing stored. */
+    private fun keyTest() {
+        val dialog = AlertDialog.Builder(this, DIALOG).setTitle("בדיקת לחיצות")
+            .setMessage(if (JarvisCore.musicPlaying) "עצור מוזיקה ופתח את הבדיקה שוב." else "לחץ על המשקפיים. הבדיקה לא מצלמת ולא מקשיבה.\n\nעדיין לא התקבלה לחיצה.")
+            .setPositiveButton("סיום", null).create()
+        var count = 0
+        dialog.setOnDismissListener { JarvisCore.keyTest = null; refresh() }
+        dialog.show()
+        JarvisCore.keyTest = { g, from ->
+            val use = GestureBindings.Slot.entries.firstOrNull { CameraDesk.bindings.get(it) == g }?.he ?: "לא מוגדרת"
+            dialog.setMessage("לחיצה ${++count}: ${g.label()}\nמקור: $from\nפעולה: $use\n\nלא צולם דבר.")
         }
     }
 
@@ -1157,6 +1241,7 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
 
     companion object {
         private const val ORIGIN = "https://appassets.androidplatform.net"
+        private val CAMERA_IDS = listOf("photo.", "album.", "shutter.", "tv.")
         private val NAV_TABS = setOf("command", "daily", "conversations", "memory", "workspace", "settings")
         private val DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert
     }

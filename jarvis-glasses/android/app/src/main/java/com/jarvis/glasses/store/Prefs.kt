@@ -29,6 +29,11 @@ class Prefs(context: Context) {
     var glassesTalk: Boolean get() = bool("glasses_talk", false); set(v) = put("glasses_talk", v)
     /** The learned talk gesture (Gesture.encode()); null until the user teaches one. */
     var talkGesture: String? get() = p.getString("talk_gesture", null); set(v) = p.edit().putString("talk_gesture", v).apply()
+    /** Aim correction for colour checks, set by the user in the framing screen. Off until the user turns it on. */
+    var aimOn: Boolean get() = bool("aim_on", false); set(v) = put("aim_on", v)
+    var aimAt: String? get() = p.getString("aim_at", null); set(v) = p.edit().putString("aim_at", v).apply()
+    /** The learned photo gesture (Gesture.encode()); null until the user teaches one. */
+    var photoGesture: String? get() = p.getString("photo_gesture", null); set(v) = p.edit().putString("photo_gesture", v).apply()
     /** Ask the PC to answer in British English whatever language was spoken. */
     var alwaysEnglish: Boolean get() = bool("always_english", true); set(v) = put("always_english", v)
     /** Capture notifications from the selected apps (requires notification access). */
