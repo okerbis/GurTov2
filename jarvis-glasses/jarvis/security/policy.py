@@ -52,6 +52,8 @@ ACTION_RISK: dict[str, Risk] = {
     "message.intent": Risk.SAFE,  # redacted classification only, no action or external egress
     "memory.recall": Risk.SAFE,
     "memory.remember": Risk.SAFE,
+    # Only works on a slideshow that display.presentation already confirmed, and only on its exact pictures.
+    "display.approved_show": Risk.SAFE,
     "vision.analyze": Risk.SAFE,
     "desktop.list_monitors": Risk.SAFE,
     "desktop.list_windows": Risk.SAFE,

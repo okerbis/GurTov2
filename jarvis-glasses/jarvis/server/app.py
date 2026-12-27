@@ -166,6 +166,7 @@ class JarvisServer:
 
     async def _close_all(self, app: web.Application) -> None:
         """Close client sockets on shutdown so clients reconnect promptly (code 1012 = service restart)."""
+        await self.agent.slides.close()
         for conn in list(self.connections.values()):
             if conn.ws is not None and not conn.ws.closed:
                 await conn.ws.close(code=1012, message=b"server restart")
@@ -217,7 +218,8 @@ class JarvisServer:
             await old.close(code=4000, message=b"replaced by a newer connection")
         session = self.agent.session(device.device_id, conn.send)
         await conn.send({"type": "welcome", "device_id": device.device_id, "server_version": __version__,
-                         "pc_name": self.pc_name, "features": {"speech": self.speech.features()}})
+                         "pc_name": self.pc_name, "features": {"speech": self.speech.features(),
+                                                                    "slideshow": self.agent.slides.features()}})
         await conn.flush()
         try:
             async for msg in ws:
@@ -229,6 +231,7 @@ class JarvisServer:
             if conn.ws is ws:
                 conn.ws = None
                 conn.cancel_speech()
+            await self.agent.slides.device_lost(device.device_id)
         return ws
 
     async def _on_text(self, conn: Connection, session: Session, raw: str) -> None:

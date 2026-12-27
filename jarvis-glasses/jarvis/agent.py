@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import logging
 import re
 import time
@@ -20,6 +21,7 @@ from typing import Any, Awaitable, Callable
 
 from .ai import AIRouter, ChatMessage, ChatRequest
 from .desktop import DesktopController
+from .desktop.slideshow import SlideShow
 from .errors import JarvisError
 from .intents import Intent, parse, parse_screen
 from .glasses.validation import apply_report, save_report, summary_en, summary_he, validate_report
@@ -131,6 +133,7 @@ class Agent:
         self.gate = gate
         self.monitor_aliases = monitor_aliases or {}
         self.tasks: TaskQueue | None = None
+        self.slides = SlideShow(desktop)
         self.sessions: dict[str, Session] = {}
         self.reply_language = reply_language or ENGLISH
         self.ai_health: dict[str, Any] = {}
@@ -741,6 +744,28 @@ class Agent:
                                                            where_he=where_he), {"count": len(images)})
         res = await self.desktop.show_on_screen(args.get("screen"), {"kind": "slides", "images_b64": images})
         return reply(self.display_speech(s, res), res)
+
+    async def _command_slideshow_begin(self, s: Session, name: str, args: dict) -> dict:
+        album, items, screen, monitor_name = self.slides.checked(args)
+        link = self.slides.link(s.device_id)
+        monitor = self.slides.destination(screen, monitor_name)
+        count = len(items)
+        main_en, main_he = (", your main screen", ", המסך הראשי") if monitor.primary else ("", "")
+        ask = (f"Show {count} picture{'s' if count != 1 else ''} from the album {album} on screen {screen}, "
+               f"{monitor.name}{main_en}?" if self.en(s) else
+               f"להציג {count} תמונות מאלבום {album} במסך {screen}, {monitor.name}{main_he}?" if count != 1 else
+               f"להציג תמונה אחת מאלבום {album} במסך {screen}, {monitor.name}{main_he}?")
+        order = hashlib.sha256("".join(i["id"] + i["sha256"] for i in items).encode()).hexdigest()[:16]
+        await self._guard(s, "display.presentation", ask, {"count": count, "screen": screen, "order": order})
+        show = await self.slides.begin(s.device_id, album, items, monitor, link)
+        return reply("", self.slides.status(show), silent=True)
+
+    async def _command_slideshow_image(self, s: Session, name: str, args: dict) -> dict:
+        show = await self.slides.add(s.device_id, args.get("show"), args.get("id"), args.get("jpeg_b64"))
+        return reply("", self.slides.status(show), silent=True)
+
+    async def _command_slideshow_control(self, s: Session, name: str, args: dict) -> dict:
+        return reply("", await self.slides.control(s.device_id, args.get("show"), args.get("op")), silent=True)
 
     async def _command_display_url(self, s: Session, name: str, args: dict) -> dict:
         p = self.p(s)
