@@ -1,5 +1,9 @@
 # Test report
 
+## 2026-12-28 · Daily 0.6.5 (13) · WhatsApp alerts
+
+279 staging JVM tests passed, zero skips. Six new cases cover 180 reposts, independent voice windows, generic throttling, transfer flags, stale snapshots, self replies and reminder identity. Offline build excluded lintVitalStaging. Verified APK signature continuity, alignment, package and single Daily listener. No physical WhatsApp delivery, TTS, delayed callback or legacy APK test. PC unchanged.
+
 ## 2026-12-28 · Daily 0.6.4 signed trial QA
 
 Daily staging JVM 273 passed with zero skips including FFmpeg fixture and Python contract. Reproduced the split-header failure before the preview fix. Verified Kotlin client against Python via loopback TLS with a simulated screen, denial before upload, approval, two synthetic images, pause, resume, next and stop. Python 517 passed, one Kokoro weights skip. UI geometry and reminder SQL checks passed. Offline assembly excluded lintVitalStaging due to unavailable lint dependency. Verified signature continuity, alignment, manifest and resources. APK SHA-256 `0c5044259805f50a28e66657b90affc2fe49071eeb4b74ce0e30ae8db7dfc0d2`. Earlier emulator results below were not rerun.

@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-28 · Daily 0.6.5 (13) · WhatsApp alerts
+
+Update Daily in place. Keep PC 0.6.4. Disable notification access for legacy JARVIS listeners before field testing. The English 'sir' WhatsApp line is from the general listener, absent from the Daily APK. The shared code changes only apply to other editions when rebuilt. Do not remove or re-pair devices.
+
 ## 2026-12-28 · Daily 0.6.4 signed trial QA
 
 Use branch `codex/jarvis-camera-064-qa` based on Claude's 3f51b80. Signed Daily build 12 matches the previous Daily signing certificate. Update in place, preserve pairing and albums. Use the matching PC folder for TV. Start with C06/C07 on a moving scene and compare live preview with the saved silent MP4. If either freezes, collect the counter report. Then check framing, photo transfer, media key ownership and the TV approval flow. The older build notes below describe Claude's environment only.

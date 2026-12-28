@@ -40,6 +40,7 @@ data class RawNotification(
     val hasReplyAction: Boolean = false,
     val visibilitySecret: Boolean = false,
     val groupChat: Boolean = false,
+    val transfer: Boolean = false,
 )
 
 /** A stored notification entry: one message, one e-mail line or one event. */
@@ -103,7 +104,7 @@ object NotificationParser {
     }
 
     private fun split(raw: RawNotification, appName: String): List<NotificationItem> {
-        if (raw.isGroupSummary || raw.isOngoing) return emptyList()
+        if (raw.isGroupSummary || raw.isOngoing || raw.transfer) return emptyList()
         val conv = clean(raw.conversationTitle)
         if (raw.messages.isNotEmpty()) {
             return raw.messages.mapNotNull { m ->

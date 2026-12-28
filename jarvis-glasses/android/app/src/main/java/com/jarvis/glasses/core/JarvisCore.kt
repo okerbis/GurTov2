@@ -390,6 +390,12 @@ object JarvisCore {
         if (pendingConfirm != null) return
         if (localAnswers?.invoke(t) == true) return
         if (CameraDesk.heard(t)) return
+        MessageFollowup.alertChoice(t)?.let { action ->
+            val id = "follow.$action:$followSerial"
+            if (assistant.view.actions.any { it.id == id }) followAction(id)
+            else phoneNotice("אין כרגע התראה מתאימה לפעולה הזאת.", "No matching alert.")
+            return
+        }
         if (MessageFollowup.isQuestion(t)) { answerFollowup(); return }
         dialogue.input(t, nowMs())?.let { choice ->
             followSerial++
@@ -641,7 +647,8 @@ object JarvisCore {
                 priority -> "A priority message from $who, sir."
                 else -> "A message from $who, sir."
             }
-            if (voice.canSpeak(line)) say(line, personal = true)
+            if (voice.canSpeak(line) && (!item.pkg.startsWith("com.whatsapp") ||
+                    notificationVoice.allow(item.conversation ?: item.sender, nowMs()))) say(line, personal = true)
         }
     }
 
@@ -702,6 +709,7 @@ object JarvisCore {
         dataChanged()
     }
 
+    private val notificationVoice = com.jarvis.glasses.notify.VoiceCooldown()
     private val recentMessage = MessageFollowup()
     private var followSerial = 0
     private var demoMessage = false
@@ -743,8 +751,25 @@ object JarvisCore {
             else -> "A message from the group $group."
         }
         val fallback = if (group == null) "A message from your wife." else "A group message. Check your phone."
+        if (!demo && !notificationVoice.allow(if (group == null) "direct" else "group", nowMs())) {
+            assistant.expireFollowup()
+            return
+        }
         phoneNotice(if (demo) "הדגמה. $intro" else intro, if (demo) "Demo. $fallback" else fallback,
-            CcAction("follow.ask:$serial","על מה זה?"))
+            CcAction("follow.ask:$serial","על מה זה?"),
+            *if (demo) emptyArray() else buildList {
+                add(CcAction("follow.later:$serial","הזכר בעוד 10 דקות"))
+                if (group != null) add(CcAction("follow.mute:$serial","השתק קבוצה בג׳רוויס"))
+            }.toTypedArray())
+    }
+
+    internal fun alertStillActive() {
+        val c = java.util.Calendar.getInstance()
+        val minute = c.get(java.util.Calendar.HOUR_OF_DAY)*60 + c.get(java.util.Calendar.MINUTE)
+        if (pendingConfirm != null || assistant.busy || voice.busy || speech.engineBusy ||
+            assistant.view.actions.any { it.id.startsWith("follow.") } ||
+            !AlertPolicy.shouldAnnounce(prefs.proactiveAlerts,prefs.quietHoursOn,minute,prefs.quietStart,prefs.quietEnd,false)) return
+        phoneNotice("תזכורת. ההתראה בוואטסאפ עדיין מופיעה.", "Reminder. The WhatsApp notification is still active.")
     }
 
     private fun answerFollowup() {
@@ -796,6 +821,16 @@ object JarvisCore {
 
     internal fun followAction(id: String) {
         if (pendingConfirm != null) return
+        if (id.startsWith("follow.later:") || id.startsWith("follow.mute:")) {
+            if (demoMessage || id.substringAfter(':') != followSerial.toString() ||
+                assistant.view.actions.none { it.id == id }) return
+            val mute = id.startsWith("follow.mute:")
+            if (!DailyMessageService.choose(mute)) return
+            clearFollowup()
+            phoneNotice(if (mute) "הקבוצה הושתקה בג׳רוויס." else "אזכיר בעוד עשר דקות אם ההתראה עדיין תופיע.",
+                if (mute) "Group muted in Jarvis." else "I'll remind you in ten minutes if still active.")
+            return
+        }
         if (id.startsWith("follow.ask:")) {
             if (id == "follow.ask:$followSerial") answerFollowup()
             return

@@ -26,6 +26,11 @@ internal class MessageFollowup {
         private val unsafe = Regex("""דחוף|חשוב|חירום|סוד|קוד|אימות|רפוא|תאונ|משטר|בנק|כסף|חולה|בית חולים|סיסמ|הריון|היריון|פרטי|להסתיר|עכשיו|מיד|ג.?רוויס|ביטל|לא צריך|אל ת|[0-9@:/]|[a-z]""",RegexOption.IGNORE_CASE)
         private val allowed = "אם אתה בדרך הביתה היום יכול תוכל עובר ליד הסופר בסופר בחנות לקנות להביא תביא תקנה תעצור חסר חסרה נגמר נגמרו לנו לי את אין כבר נשאר נשארה רק מעט טיפת שכחנו בבקשה צריך צריכים תוכלי כשאתה חוזר מהמכולת במכולת אהוב שלי מותק אז אולי אפשר למכולת לסופר לבית של יש עוד מה שם מחר מהסופר".split(" ").toSet()
         private val wake = Regex("""^(?:ג'?א?רוויס|(?:hey )?jarvis) """)
+        fun alertChoice(s: String) = when (Hebrew.normalize(s).replaceFirst(wake,"")) {
+            "תזכיר לי על ההודעה", "תזכיר לי על ההודעה בעוד עשר דקות", "תזכיר לי על ההודעה בעוד 10 דקות" -> "later"
+            "השתק את הקבוצה הזאת", "תשתיק את הקבוצה הזאת", "תתעלם מהקבוצה הזאת" -> "mute"
+            else -> null
+        }
         fun isQuestion(s: String) = Hebrew.normalize(s).replaceFirst(wake,"") in setOf(
             "על מה זה","על מה מדובר","מה היא כתבה","מה היא כתבה לי","מה היא שאלה","מה היא רוצה",
             "מה היא אמרה","מה כתוב בהודעה","מה כתוב שם","מה ההודעה","על מה ההודעה",
@@ -82,5 +87,46 @@ internal class AlertWindow {
         lastKey = key
         lastKind = meaning.hashCode()
         return Decision.ACCEPT
+    }
+}
+
+/** In-memory only. Android post time changes on re-publication, even without new mail. */
+internal class ChatUpdates {
+    private val seen = linkedMapOf<String, Pair<Long, String>>()
+    fun clear() = seen.clear()
+    fun remove(key: String) { seen.remove(key) }
+    private fun identity(r: RawNotification): String {
+        val last = r.messages.lastOrNull()
+        return NotificationParser.stableId(r.conversationTitle ?: r.title, last?.sender,
+            last?.text ?: r.bigText ?: r.text ?: r.textLines.lastOrNull(), last?.timestamp?.takeIf { it > 0 } ?: 0L)
+    }
+    fun matches(r: RawNotification) = seen[r.key]?.second == identity(r)
+    fun accept(r: RawNotification): Boolean {
+        if (r.isGroupSummary || r.isOngoing || r.transfer) return false
+        val last = r.messages.lastOrNull()
+        if (last != null && last.sender == null) return false
+        val stamp = last?.timestamp?.takeIf { it > 0 } ?: 0L
+        val identity = identity(r)
+        val previous = seen[r.key]
+        if (previous != null && (previous.second == identity ||
+                (previous.first > 0 && stamp < previous.first))) return false
+        seen[r.key] = stamp to identity
+        if (seen.size > 32) seen.remove(seen.keys.first())
+        return true
+    }
+}
+
+/** Fixed, non-sliding voice cooldown. No trailing playback of a burst. */
+internal class VoiceCooldown {
+    private val spoken = linkedMapOf<String, Long>()
+    fun allow(chat: String?, now: Long): Boolean {
+        val generic = chat.isNullOrBlank() || chat.equals("WhatsApp", true) || chat.equals("WhatsApp Business", true)
+        val key = if (generic) "" else NotificationParser.stableId(chat)
+        val interval = if (generic) 60_000L else 15_000L
+        spoken.entries.removeAll { now - it.value >= 60_000L }
+        if (now - (spoken[key] ?: (now - interval)) < interval) return false
+        spoken[key] = now
+        if (spoken.size > 128) spoken.remove(spoken.keys.first())
+        return true
     }
 }

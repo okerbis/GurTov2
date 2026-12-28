@@ -48,6 +48,8 @@ object RawNotifications {
         }
         return RawNotification(
             key = sbn.key, pkg = sbn.packageName, postTime = sbn.postTime, whenTime = n.`when`,
+            transfer = sbn.packageName.startsWith("com.whatsapp") && (n.category in setOf(Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE, Notification.CATEGORY_STATUS) ||
+                e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) || e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || e.getInt(Notification.EXTRA_PROGRESS) > 0),
             isGroupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             isOngoing = sbn.isOngoing || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
             title = (e.getCharSequence(Notification.EXTRA_TITLE_BIG) ?: e.getCharSequence(Notification.EXTRA_TITLE))?.toString(),
@@ -95,6 +97,7 @@ object NotificationCenter {
     fun preferencesChanged() {
         replyActions.entries.removeIf { !enabled() || it.value.pkg !in JarvisCore.prefs.notifyApps }
     }
+    private val chatUpdates = ChatUpdates()
     private lateinit var hub: NotificationHub
     lateinit var repo: NotificationRepo
         private set
@@ -124,7 +127,8 @@ object NotificationCenter {
         val apps = JarvisCore.prefs.notifyApps
         val mine = active.filter { it.packageName in apps }
         replyActions.clear()
-        val raws = mine.map { sbn -> RawNotifications.from(sbn).also { bind(it, sbn.notification) } }
+        chatUpdates.clear()
+        val raws = mine.map { sbn -> RawNotifications.from(sbn).also { bind(it, sbn.notification); if (it.pkg.startsWith("com.whatsapp")) chatUpdates.accept(it) } }
         worker.execute {
             hub.reconcile(mine.map { it.key }.toSet())
             if (enabled()) raws.forEach { hub.onPosted(it, JarvisCore.prefs.notifyApps) }   // catch up on what arrived while the listener was off
@@ -141,18 +145,20 @@ object NotificationCenter {
         if (sbn.packageName !in apps) return
         val raw = RawNotifications.from(sbn)
         bind(raw, sbn.notification)
+        val fresh = !raw.pkg.startsWith("com.whatsapp") || chatUpdates.accept(raw)
         worker.execute {
             if (!enabled()) return@execute
             val r = hub.onPosted(raw, JarvisCore.prefs.notifyApps)
             main.post {
                 ReplyTracker.observe(r.ownMessages)
-                if (r.newItems.isNotEmpty()) JarvisCore.notificationsChanged(r.newItems)
+                if (r.newItems.isNotEmpty()) JarvisCore.notificationsChanged(if (fresh) r.newItems else emptyList())
             }
         }
     }
 
     fun removed(sbn: StatusBarNotification) {
         replyActions.remove(sbn.key)
+        chatUpdates.remove(sbn.key)
         if (sbn.packageName !in JarvisCore.prefs.notifyApps) return
         worker.execute { if (hub.onRemoved(sbn.key) > 0) main.post { JarvisCore.notificationsChanged(emptyList()) } }
     }

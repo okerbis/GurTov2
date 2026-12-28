@@ -692,7 +692,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
             "הדגמה · בקשה עקיפה", "מילים שלא מקריאים", "פירוש עקיף במחשב · " + if (p.getBoolean("localModel",false)) "פעיל" else "כבוי")
         if (packageName.endsWith(".daily")) {
             options += listOf("השם של אשתי בוואטסאפ","שם קבוצה להכרזה בלבד",
-                "גישה להתראות · "+if (DailyMessageService.connected) "מחובר" else "לא מחובר","כיבוי ומחיקת השמות")
+                "גישה להתראות · "+if (DailyMessageService.connected) "מחובר" else "לא מחובר","כיבוי ומחיקת השמות",
+                if (p.getBoolean("groupMuted",false)) "הפעל הכרזות לקבוצה" else "השתק קבוצה בג׳רוויס")
         }
         fun demo(text: String, group: String? = null) {
             openTab("command")
@@ -703,7 +704,8 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                 if (text.length > (if (key == "blocked") 400 else 70)) false
                 else {
                     core.clearFollowup()
-                    p.edit().putString(key,text.trim()).apply()
+                    DailyMessageService.resetAlerts()
+                    p.edit().putString(key,text.trim()).apply { if (key == "group") remove("groupMuted") }.apply()
                     toast("נשמר בטלפון.")
                     true
                 }
@@ -729,8 +731,16 @@ class CommandCenterActivity : ComponentActivity(), JarvisCore.Ui, JarvisCore.Obs
                         .setNegativeButton("ביטול",null).show()
                     9 -> {
                         core.clearFollowup()
-                        p.edit().remove("contact").remove("group").putBoolean("localModel",false).apply()
+                        DailyMessageService.resetAlerts()
+                        p.edit().remove("groupMuted").remove("contact").remove("group").putBoolean("localModel",false).apply()
                         toast("המעקב כבוי. אפשר לבטל גם את הרשאת המערכת.")
+                    }
+                    10 -> {
+                        val mute = !p.getBoolean("groupMuted",false)
+                        core.clearFollowup()
+                        DailyMessageService.resetAlerts()
+                        p.edit().putBoolean("groupMuted",mute).apply()
+                        toast(if (mute) "הקבוצה הושתקה בג׳רוויס" else "הכרזות הקבוצה הופעלו")
                     }
                 }
             }.setNegativeButton("סגור",null).show()

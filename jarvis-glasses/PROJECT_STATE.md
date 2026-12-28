@@ -1,5 +1,9 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.5 (13) · WhatsApp alerts
+
+WhatsApp repost suppression in RAM, transfer filtering and voice cooldowns. Each named chat gets 15 seconds, generic announcements share 60 seconds. Daily watches one configured contact and one group. While the current alert card is active, request one reminder in ten minutes or mute the group in JARVIS. The reminder checks the matching active key and message fingerprint. Removal, observed self-reply, replacement, disconnect or process death can cancel it. No claim of knowing actual read or reply state. Quiet hours and pending confirmations still take precedence.
+
 ## 2026-12-28 · Daily 0.6.4 signed trial QA
 
 Signed trial ready for physical checks. Preview now supplies missing cached AVC parameters to a keyframe after split delivery or queue loss. Recording bytes are unchanged. Added Hebrew album commands, pending-question protection and explicit external vision notice. The fallback photo choice remains accessible during an album. Camera alignment, playback, key routing and display output still require hardware.
