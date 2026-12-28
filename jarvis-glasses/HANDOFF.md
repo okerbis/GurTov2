@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-28 · [Integrated assistant release](docs/INTEGRATED_RELEASE.md)
+
+Do not request another incremental field install. Follow the integrated release plan first. Next implement the Daily-to-PC action receipt contract and integration tests for Hebrew follow-ups, stale results and independent approval. Earlier field instructions below are historical.
+
 ## 2026-12-28 · Daily 0.6.6 recovery trial
 
 Update Daily in place to build 14. Keep PC 0.6.4. Field retest: start the independent live-only viewer, stop it, then record ten seconds of motion. Compare gallery playback with preview and collect the new short report on failure. From home ask למה הסרטון לא נשמר? for the last local fixed result. Try a short Hebrew command, manual end, and a Bluetooth interruption after successful authentication. No firmware or pairing changes.

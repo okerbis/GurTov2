@@ -471,7 +471,7 @@ async def test_message_intent_drops_raw_or_arbitrary_data(make_agent):
     assert not router.requests
 
 
-@pytest.mark.parametrize("task", ["message_intent", "tool_resolve"])
+@pytest.mark.parametrize("task", ["message_intent", "tool_resolve", "chat"])
 def test_masked_intent_restricted_even_if_other_providers_allow_personal_data(fake_claude, task):
     exe, _ = fake_claude
     good, lan, cloud = [ProviderConfig(name=n,kind="ollama",base_url=url,enabled=True,
@@ -579,3 +579,31 @@ async def test_resolver_ollama_transport_contract(make_agent):
     a.memory.remember("synthetic private volume note")
     result = await a.utterance(session(a, []), "תוכל להרים את הווליום")
     assert result["data"]["key"] == "volume_up" and loopback.calls == 1
+
+
+async def test_private_tool_followup_and_retry(make_agent):
+    router = ScriptedRouter(["local answer", "fresh reply"])
+    agent = make_agent(router)
+    s = session(agent, [])
+    agent.remember_turn(s, "private argument", {"speech": "private result"})
+    await agent.chat(s, "מה קרה?")
+    assert router.requests[-1].personal_data
+    assert router.requests[-1].messages[1].content == "private result"
+    router.fail_personal = True
+    await agent.chat(s, "what next?")
+    private, public = router.requests[-2:]
+    assert private.personal_data and private.messages[-2].content == "local answer"
+    assert not public.personal_data and [m.content for m in public.messages] == ["what next?"]
+    s.history_at -= 16 * 60
+    await agent.chat(s, "hello")
+    assert not s.private_history and len(router.requests[-1].messages) == 1
+
+
+async def test_memory_derived_answer_stays_private(make_agent):
+    router = ScriptedRouter(["blue pot"])
+    agent = make_agent(router)
+    s = session(agent, [])
+    agent.memory.remember("the spare key is under the blue pot")
+    await agent.chat(s, "where is the spare key?")
+    await agent.chat(s, "explain")
+    assert router.requests[-1].personal_data and "blue pot" not in router.requests[-1].system

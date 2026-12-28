@@ -96,11 +96,12 @@ class AIRouter:
                 skipped.append({"provider": name, "skipped": f"no model for task {request.task}"})
                 continue
             tier, reason = self.tier_of(provider, model)
-            if request.task in {"message_intent", "tool_resolve"} and (
+            private_chat = request.task == "chat" and request.personal_data
+            if (private_chat or request.task in {"message_intent", "tool_resolve"}) and (
                 tier is not CostTier.LOCAL or provider.kind != "ollama" or
                 provider.config.base_url.rstrip("/") != "http://127.0.0.1:11434"
             ):
-                skipped.append({"provider": name, "skipped": "local classification requires loopback Ollama"})
+                skipped.append({"provider": name, "skipped": "private context requires loopback Ollama"})
                 continue
             if not tier.allowed:
                 skipped.append({"provider": name, "model": model, "skipped": f"cost policy: {reason}"})

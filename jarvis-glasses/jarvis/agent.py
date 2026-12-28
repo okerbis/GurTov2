@@ -107,6 +107,7 @@ class Session:
     garments: list[Garment] = field(default_factory=list)
     history: deque = field(default_factory=lambda: deque(maxlen=12))
     history_at: float = 0.0
+    private_history: bool = False
     glasses: dict[str, Any] = field(default_factory=dict)
     reply_lang: str = ""
     persona: Persona = field(default_factory=Persona)
@@ -301,12 +302,15 @@ class Agent:
         now = time.time()
         if now - s.history_at > HISTORY_TTL_S:
             s.history.clear()
+            s.private_history = False
         s.history_at = now
 
     def remember_turn(self, s: Session, text: str, res: dict[str, Any]) -> dict[str, Any]:
         """Commands join the conversation too, so "and move it to screen two" has something to refer to."""
         if res.get("speech"):
             self.fresh_history(s)
+            # Tool arguments and results can contain names, paths and recalled facts.
+            s.private_history = True
             s.history.append(ChatMessage("user", text))
             s.history.append(ChatMessage("assistant", res["speech"]))
         return res
@@ -482,12 +486,15 @@ class Agent:
         if self.router is None:
             return reply(self.p(s, text).say("chat.no_model"))
         self.fresh_history(s)
-        s.history.append(ChatMessage("user", text))
+        # Snapshot a complete turn. An overlapping command must never enter a public retry.
+        current = ChatMessage("user", text)
+        history = list(s.history)
+        restricted = s.private_history
         system = chat_system(text, lang)
         notes = self.memory_context(text)
-        # Memory excerpts are personal: only a local model may see them. Without one, ask again without them.
-        for personal in ((True, False) if notes else (False,)):
-            req = ChatRequest(task="chat", system=system + (notes if personal else ""), messages=list(s.history),
+        for personal in ((True, False) if notes or restricted else (False,)):
+            messages = history + [current] if personal or not restricted else [current]
+            req = ChatRequest(task="chat", system=system + (notes if personal else ""), messages=messages,
                               max_tokens=300, personal_data=personal)
             try:
                 res = await self.router.generate(req)
@@ -495,9 +502,10 @@ class Agent:
             except JarvisError as exc:
                 if personal and exc.code == "AI_NO_PROVIDER":
                     continue
-                s.history.pop()
                 self.ai_health = {"ok": False, "at": time.time(), "code": exc.code}
                 raise
+        s.private_history |= personal
+        s.history.append(current)
         self.ai_health = {"ok": True, "at": time.time(), "provider": res.provider}
         s.history.append(ChatMessage("assistant", res.text))
         return reply(res.text, {"provider": res.provider, "model": res.model})

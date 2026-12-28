@@ -1,5 +1,9 @@
 # Test report
 
+## 2026-12-28 · [Integrated assistant release](docs/INTEGRATED_RELEASE.md)
+
+PC pytest suite passed 520 tests with one Kokoro model skip and one dependency deprecation warning. Scripted tests cover restricted tool turns, stripped retry, session expiry, derived memory and provider filtering. No Android build, live inference or physical validation in this change.
+
 ## 2026-12-28 · Daily 0.6.6 (14)
 
 283 staging JVM tests passed with no skips. New coverage for recognition deadline, stale callbacks and manual end, transport classification, synthetic 4+60 all-keyframe AVC update at packet five. FFmpeg decoded all 64 elementary stream pictures using a fixed decoder test clock. Separately verified recorder timestamps (60 ms to 364 ms at transition), warm-up resize and refusal of later resize. Android mux, preview, physical reconnect and speech engine remain unverified. Offline build excludes lintVitalStaging. Verified update certificate, package, manifest, resources and alignment. PC unchanged.

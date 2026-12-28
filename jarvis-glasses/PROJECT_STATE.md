@@ -1,5 +1,9 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · [Integrated assistant release](docs/INTEGRATED_RELEASE.md)
+
+Development only. PC chat containing remembered tool turns or memory-derived answers now requires loopback Ollama for that context. If unavailable, a retry can see only the current question when history is restricted. This can limit continuity until the coordinator handles missing context. No changes to installed builds or direct Claude mode. Unified Daily results and model-driven follow-ups remain pending.
+
 ## 2026-12-28 · Daily 0.6.6 recovery trial
 
 Daily 0.6.5 field failure: FORMAT_CHANGED after four key pictures spanning 60 ms. No reported transfer loss. The precise header change is unknown. 0.6.6 keeps the initial track configuration and carries same-size changes in-band. One early dimension change on an IDR can restart the track. Incompatible updates still stop safely. Preview-only bypasses the clip writer. Hebrew recognition now has a bounded end and ignores stale turns. Reconnect attempts after established sessions keep the existing in-memory factory for transient I/O or timeout errors only. Rejections, manual disconnect, exhausted attempts and process death still require user action. The cause of periodic radio disconnects is unverified.

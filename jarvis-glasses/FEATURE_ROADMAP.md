@@ -1,5 +1,9 @@
 # JARVIS — Feature Roadmap (prioritised, post-audit)
 
+## 2026-12-28 · [Integrated assistant release](docs/INTEGRATED_RELEASE.md)
+
+The three integrated journeys now set release priorities. Keep individual tickets for engineering only. Batch all physical checks into one candidate session after internal acceptance.
+
 ## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
 
 CAM-01 to CAM-05 are implemented on `claude/jarvis-camera-064-impl` and wait for field tests. Next, by result: a second
