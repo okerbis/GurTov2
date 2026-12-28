@@ -25,12 +25,45 @@ internal object GlassesClip {
         fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean)
     }
 
-    fun record(context: Context, glasses: LensMooGlasses, surface: Surface, stop: () -> StopReason?, tick: (Int) -> Unit) =
-        record(context, object : Link {
+    fun record(context: Context, glasses: LensMooGlasses, surface: Surface, stop: () -> StopReason?, previewOnly: Boolean = false, tick: (Int) -> Unit) =
+        if (previewOnly) live(glasses, surface, stop, tick) else record(context, object : Link {
             override val connected get() = glasses.connected
             override val counts get() = glasses.previewCounts
             override fun preview(deliver: (ByteArray) -> Unit, active: () -> Boolean) = glasses.samplePreview(deliver, active)
         }, surface, stop, tick)
+
+    /** Preview follows the lab decoder path without recording or retaining a clip. */
+    private fun live(glasses: LensMooGlasses, surface: Surface, stop: () -> StopReason?, tick: (Int) -> Unit): Result {
+        val stats = ClipStats()
+        val packets = java.util.concurrent.ArrayBlockingQueue<ByteArray>(12)
+        val start = SystemClock.elapsedRealtime()
+        var last = start
+        var shown = 0
+        var decoder: SurfacePreview? = null
+        try {
+            val screen = SurfacePreview(surface, stats)
+            decoder = screen
+            glasses.samplePreview({ packets.offer(it) }) {
+                val now = SystemClock.elapsedRealtime()
+                if (stop() != null || !surface.isValid || now - start >= 60000 || now - last >= 8000) false
+                else {
+                    packets.peek()?.let { if (screen.feed(it)) packets.poll() }
+                    val frames = screen.drain()
+                    if (frames > 0) {
+                        if (shown == 0) tick(0)
+                        shown += frames
+                        last = now
+                    }
+                    true
+                }
+            }
+        } catch (_: Exception) { stats.previewFailed = true }
+        finally { runCatching { decoder?.release() }; packets.clear() }
+        val stalled = SystemClock.elapsedRealtime() - last >= 8000
+        val message = if (stats.previewFailed || stalled || shown < 2) "התצוגה נקטעה. אפשר להעתיק דוח קצר."
+            else "התצוגה הסתיימה ללא שמירה. לחץ התחל צילום להקלטה."
+        return Result(null, message, "Live preview only. Rendered: $shown  stalled: $stalled  failed: ${stats.previewFailed}", false)
+    }
 
     /** Screen side only. Its failures and delays cannot reach the recorded pictures. */
     private class SurfacePreview(private val surface: Surface, private val stats: ClipStats) : ClipRecorder.Preview {
@@ -46,7 +79,7 @@ internal object GlassesClip {
             val slot = decoder.dequeueInputBuffer(0)
             if (slot < 0) return false
             decoder.getInputBuffer(slot)!!.apply { clear(); put(packet) }
-            decoder.queueInputBuffer(slot, 0, packet.size, System.nanoTime() / 1000, 0)
+            decoder.queueInputBuffer(slot, 0, packet.size, SystemClock.elapsedRealtimeNanos() / 1000, 0)
             return true
         }
         override fun drain(): Int {
@@ -57,8 +90,8 @@ internal object GlassesClip {
                 if (out < 0) return shown
                 val picture = info.size > 0
                 if (picture) stats.decoderOut++
-                // Explicit "now" on the display clock. The arrival time is on another clock and could be in its future.
-                if (picture && surface.isValid) { decoder.releaseOutputBuffer(out, System.nanoTime()); shown++ }
+                // Render immediately as in Lens Lab.
+                if (picture && surface.isValid) { decoder.releaseOutputBuffer(out, true); shown++ }
                 else decoder.releaseOutputBuffer(out, false)
             }
         }
@@ -126,8 +159,8 @@ internal object GlassesClip {
         val mux = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             val track = mux.addTrack(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                setByteBuffer("csd-0", ByteBuffer.wrap(checkNotNull(clip.sps)))
-                setByteBuffer("csd-1", ByteBuffer.wrap(checkNotNull(clip.pps)))
+                setByteBuffer("csd-0", ByteBuffer.wrap(checkNotNull(clip.initialSps)))
+                setByteBuffer("csd-1", ByteBuffer.wrap(checkNotNull(clip.initialPps)))
             })
             mux.start()
             val info = MediaCodec.BufferInfo()

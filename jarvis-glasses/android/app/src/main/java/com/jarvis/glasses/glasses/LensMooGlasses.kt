@@ -32,12 +32,22 @@ class LensMooGlasses(
      */
     var freshSessionPerCapture = true
 
+    internal var transportFailure = false
+        private set
+
     private fun openSession(): LensMooSession {
         if (ownerId.isBlank()) throw GlassesException("חסר מזהה בעלים (Owner ID) למשקפי LensMoo. הזן אותו בהגדרות.")
-        val s = LensMooSession(open(), onAiButton = { onEvent(GlassesEvent.AiButton) },
+        val transport = try { open() } catch (e: Exception) {
+            transportFailure = e is java.io.IOException || e.cause is java.io.IOException
+            throw e
+        }
+        val s = LensMooSession(transport, onAiButton = { onEvent(GlassesEvent.AiButton) },
             onDisconnected = { onEvent(GlassesEvent.Disconnected(it)) })
         s.startReader()
-        info = s.handshake(ownerId)
+        try { info = s.handshake(ownerId) } catch (e: Exception) {
+            transportFailure = e is java.io.IOException || e.cause is java.io.IOException || e is LinkTimeout
+            throw e
+        }
         return s
     }
 

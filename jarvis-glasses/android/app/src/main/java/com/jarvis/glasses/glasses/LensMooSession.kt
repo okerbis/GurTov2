@@ -110,7 +110,7 @@ class LensMooSession(
             }
         }
         close()
-        throw GlassesException("המשקפיים לא ענו לפקודה $urn")
+        throw LinkTimeout(urn)
     }
 
     private fun ok(data: ByteArray) {

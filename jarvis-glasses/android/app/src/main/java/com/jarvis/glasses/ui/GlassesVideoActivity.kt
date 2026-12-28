@@ -21,6 +21,7 @@ class GlassesVideoActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var primary: Button
     private lateinit var secondary: Button
+    private lateinit var live: Button
     private lateinit var details: Button
     private var report = ""
     @Volatile private var capturing = false
@@ -87,6 +88,11 @@ class GlassesVideoActivity : Activity() {
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, b: Int) {}
             override fun surfaceDestroyed(h: SurfaceHolder) {}
         })
+        live = Button(this).apply {
+            text = "תצוגה חיה ללא שמירה"
+            setOnClickListener { if (!processing) record(true) }
+        }
+        box.addView(live,row(48))
         box.addView(details,row(48))
         box.addView(primary,row(54))
         box.addView(secondary,row(50))
@@ -101,16 +107,19 @@ class GlassesVideoActivity : Activity() {
         secondary.isEnabled=false
         title.text=if (cancel) "מבטל…" else "מסיים את הצילום…"
     }
-    private fun record() {
+    private fun record(previewOnly: Boolean = false) {
         val surface = display.holder.surface
         if (!surface.isValid) { info.text="המסך עדיין לא מוכן. נסה שוב."; return }
         val (lens, ticket) = JarvisCore.reserveLens(CameraLease.Use.VIDEO) ?: run { info.text=JarvisCore.cameraRefusal(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         details.visibility=View.GONE
+        live.visibility=View.GONE
+        if (!previewOnly) JarvisCore.lastClipMessage = "ההקלטה עדיין לא הסתיימה."
         processing=true
         discard=false
         capturing=true
-        primary.text="עצירה ושמירה"
+        primary.text=if (previewOnly) "עצור תצוגה" else "עצירה ושמירה"
+        info.text=if (previewOnly) "תצוגה בלבד. הסרטון לא יישמר." else "עד דקה ללא קול."
         secondary.text="ביטול ללא שמירה"
         title.text="מחכה לתמונה…"
         val context = applicationContext
@@ -124,27 +133,29 @@ class GlassesVideoActivity : Activity() {
                         !lens.connected -> StopReason.DISCONNECTED
                         else -> null
                     }
-                }) { s ->
+                }, previewOnly) { s ->
                     // The clock belongs to recorded pictures, so it does not run while waiting for the first one.
-                    runOnUiThread { if (capturing && s >= 0) title.text="מצלם  •  00:${s.toString().padStart(2,'0')}" }
+                    runOnUiThread { if (capturing && s >= 0) title.text=if (previewOnly) "תצוגה חיה ללא שמירה" else "מצלם  •  00:${s.toString().padStart(2,'0')}" }
                 } }.getOrNull()
             } finally { ticket.release() }
             runOnUiThread {
+                if (!previewOnly) JarvisCore.lastClipMessage = result?.messageHe ?: "ההקלטה נכשלה ללא דוח. נסה שוב."
                 capturing=false
                 processing=false
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                live.visibility=if (previewOnly || result?.uri == null) View.VISIBLE else View.GONE
                 saved=result?.uri
                 report=result?.report.orEmpty()
                 val clear=!discard && report.isNotEmpty()
                 details.visibility=if (clear) View.VISIBLE else View.GONE
-                title.text=when { saved!=null && result?.partial==true -> "נשמר חלק מהסרטון"; saved!=null -> "נשמר בגלריה"; discard -> "הצילום בוטל"; else -> "לא נשמר סרטון" }
+                title.text=when { previewOnly -> "תצוגה בלבד"; saved!=null && result?.partial==true -> "נשמר חלק מהסרטון"; saved!=null -> "נשמר בגלריה"; discard -> "הצילום בוטל"; else -> "לא נשמר סרטון" }
                 info.text=(result?.messageHe ?: "אירעה תקלה ולא נשמר סרטון. נסה שוב.") +
                     if (saved!=null) "\nMovies / JARVIS  ·  MP4" else ""
                 info.announceForAccessibility("${title.text}. ${info.text}")
                 primary.isEnabled=true
                 secondary.isEnabled=true
-                primary.text=if (saved==null) "צלם שוב" else "ניגון הסרטון"
+                primary.text=if (previewOnly) "התחל צילום" else if (saved==null) "צלם שוב" else "ניגון הסרטון"
                 secondary.text="חזרה"
             }
         },"DailyClip").start()

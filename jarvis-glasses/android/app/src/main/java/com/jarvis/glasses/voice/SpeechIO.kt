@@ -262,8 +262,15 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
     fun listen(newMode: Mode = Mode.COMMAND) {
         if (speaking > 0 && newMode == Mode.WAKE) return
         if (listening) cancel()
-        if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { it.setRecognitionListener(callbacks) }
+        val id = turn.begin(android.os.SystemClock.uptimeMillis())
+        val callbacks = callbacks(id)
+        val engine = runCatching {
+            recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        }.getOrNull()
+        if (engine == null) {
+            turn.finish()
+            listener.onSpeechProblem("מנוע זיהוי הדיבור לא זמין.", false)
+            return
         }
         mode = newMode
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -276,12 +283,47 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         listening = true
         listener.onListening(true, mode)
-        recognizer?.startListening(intent)
+        if (mode == Mode.COMMAND) main.postDelayed(deadline, 250)
+        runCatching {
+            engine.setRecognitionListener(callbacks)
+            engine.startListening(intent)
+        }.onFailure { if (turn.current(id)) cancel() }
+    }
+
+    private val turn = ListenWindow()
+    private val deadline = object : Runnable {
+        override fun run() {
+            if (!listening || mode != Mode.COMMAND) return
+            finishCommand(false)
+            if (listening && mode == Mode.COMMAND) main.postDelayed(this, 250)
+        }
+    }
+
+    fun finishCommand(manual: Boolean = true) {
+        if (!listening || mode != Mode.COMMAND) return
+        when (turn.step(android.os.SystemClock.uptimeMillis(), manual)) {
+            ListenWindow.Step.WAIT -> Unit
+            ListenWindow.Step.STOP -> runCatching { recognizer?.stopListening() }.onFailure { cancel() }
+            ListenWindow.Step.EXPIRE -> {
+                cancel()
+                listener.onSpeechProblem("לא התקבל תמלול סופי. נסה שוב או הקלד את הפקודה.", false)
+                if (handsFree && speaking == 0) scheduleWake(400)
+            }
+        }
     }
 
     fun cancel() {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
-        if (listening) { recognizer?.cancel(); listening = false; listener.onListening(false, mode); listener.onListenEnded(false, mode) }
+        if (listening) {
+            listening = false
+            turn.finish()
+            main.removeCallbacks(deadline)
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+            recognizer = null
+            listener.onListening(false, mode)
+            listener.onListenEnded(false, mode)
+        }
     }
 
     private fun scheduleWake(delayMs: Long) {
@@ -290,22 +332,28 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
             android.os.SystemClock.uptimeMillis() + delayMs)
     }
 
-    private val callbacks = object : RecognitionListener {
+    private fun callbacks(id: Long) = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) { if (mode == Mode.COMMAND) listener.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
+        override fun onRmsChanged(rmsdB: Float) { if (turn.current(id) && mode == Mode.COMMAND) listener.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() { if (turn.current(id)) turn.ended(android.os.SystemClock.uptimeMillis()) }
         override fun onPartialResults(partialResults: Bundle?) {
             val best = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (mode == Mode.COMMAND && !best.isNullOrBlank()) listener.onPartial(best)
+            if (turn.current(id) && mode == Mode.COMMAND && !best.isNullOrBlank()) {
+                turn.heard(best, android.os.SystemClock.uptimeMillis())
+                listener.onPartial(best)
+            }
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onResults(results: Bundle?) {
+            if (!turn.current(id)) return
+            turn.finish()
+            main.removeCallbacks(deadline)
             listening = false
             networkErrors = 0
-            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
             listener.onListening(false, mode)
             val m = mode
             if (list.isNotEmpty()) listener.onTranscript(list, m)
@@ -314,6 +362,9 @@ class SpeechIO(private val context: Context, private val listener: Listener) {
         }
 
         override fun onError(error: Int) {
+            if (!turn.current(id)) return
+            turn.finish()
+            main.removeCallbacks(deadline)
             listening = false
             listener.onListening(false, mode)
             listener.onListenEnded(false, mode)

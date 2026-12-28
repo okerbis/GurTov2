@@ -48,8 +48,14 @@ internal class ClipRecorder(private val startedMs: Long, val clip: AvcClip = Avc
     @Synchronized fun offer(packet: ByteArray, nowUs: Long) {
         if (stopReason != null) return
         stats.packets++
+        val restarts = clip.restarts
         when (clip.add(packet, nowUs)) {
             AvcClip.Added.PICTURE -> {
+                if (clip.restarts != restarts) {
+                    queue.clear()
+                    needKey = true
+                    firstUs = -1
+                }
                 badRun = 0
                 if (firstUs < 0) firstUs = nowUs else stats.maxGapMs = maxOf(stats.maxGapMs, (nowUs - lastUs) / 1000)
                 lastUs = nowUs
@@ -138,6 +144,8 @@ internal class ClipRecorder(private val startedMs: Long, val clip: AvcClip = Avc
     }
 
     fun messageHe(): String {
+        if (stopReason == StopReason.FORMAT_CHANGED && !verdict().publish)
+            return "הגדרות השידור השתנו לפני שהתקבל סרטון מספיק ארוך. נסה תצוגה חיה ואז צלם שוב."
         val why = stopReason?.he ?: ""
         return when (verdict()) {
             ClipVerdict.OK -> "הסרטון נשמר, ${clip.seconds} שניות."
@@ -156,6 +164,7 @@ internal class ClipRecorder(private val startedMs: Long, val clip: AvcClip = Avc
         appendLine("JARVIS video report")
         appendLine("stop: ${stopReason ?: "-"}  result: ${verdict()}" + if (stats.failedStage.isEmpty()) "" else "  failed at: ${stats.failedStage}")
         appendLine("chunks: ${stats.chunks}  lost in transfer: ${stats.expired}  packets: ${stats.packets}  damaged: ${stats.rejected}")
+        appendLine("header updates: ${clip.refreshes}  warmup resets: ${clip.restarts}  incompatible: ${clip.incompatible}  size: ${clip.size() ?: "-"}")
         appendLine("pictures: ${f.size}  key pictures: ${f.count { it.key }}")
         appendLine("preview queue peak: ${stats.queuePeak}  drops: ${stats.previewDrops}  failed: ${stats.previewFailed}")
         appendLine("decoder in/out: ${stats.decoderIn}/${stats.decoderOut}  rendered: ${stats.rendered}")

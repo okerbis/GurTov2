@@ -10,6 +10,17 @@ internal class AvcClip(private val limit: Int = 16 * 1024 * 1024) {
         private set
     var pps: ByteArray? = null
         private set
+    var initialSps: ByteArray? = null
+        private set
+    var initialPps: ByteArray? = null
+        private set
+    var refreshes = 0
+        private set
+    var restarts = 0
+        private set
+    var incompatible = false
+        private set
+    private var pending = false
     val frames = mutableListOf<Frame>()
     private var size = 0
     private var start = 0L
@@ -23,11 +34,29 @@ internal class AvcClip(private val limit: Int = 16 * 1024 * 1024) {
 
     fun add(packet: ByteArray, elapsedUs: Long): Added {
         val nals = split(packet) ?: return Added.DAMAGED
-        // Validate the whole packet before changing anything.
-        var newSps = sps; var newPps = pps
-        for (n in nals) when (n.type) {
-            7 -> { if (frames.isNotEmpty() && !n.bytes.contentEquals(sps)) return Added.CHANGED; newSps = n.bytes }
-            8 -> { if (frames.isNotEmpty() && !n.bytes.contentEquals(pps)) return Added.CHANGED; newPps = n.bytes }
+        val newSps = nals.lastOrNull { it.type == 7 }?.bytes ?: sps
+        val newPps = nals.lastOrNull { it.type == 8 }?.bytes ?: pps
+        if (frames.isNotEmpty() && (!newSps.contentEquals(sps) || !newPps.contentEquals(pps))) {
+            val before = size()
+            val after = newSps?.let { runCatching { dimensions(it) }.getOrNull() }
+            if (before == null || after == null || newPps == null || newPps.size < 6) {
+                incompatible = true
+                return Added.CHANGED
+            }
+            if (before != after) {
+                // Some cameras start with a short, different-size warm-up burst.
+                // Never combine different resolutions in a single MP4 track.
+                if (restarts != 0 || elapsedUs - start !in 0L until 500_000L ||
+                    nals.none { it.type == 5 && it.first }) {
+                    incompatible = true
+                    return Added.CHANGED
+                }
+                frames.clear()
+                size = 0
+                lastType = 0
+                restarts++
+                pending = false
+            } else pending = true
         }
         sps = newSps; pps = newPps
         var result = Added.IGNORED
@@ -46,11 +75,26 @@ internal class AvcClip(private val limit: Int = 16 * 1024 * 1024) {
                 // The start of this picture was lost. A partial picture would only be shown as damage.
                 if (!n.first) return Added.DAMAGED
                 if (frames.size >= MAX_FRAMES) return Added.FULL
-                if (frames.isEmpty()) start = elapsedUs
+                if (frames.isEmpty()) {
+                    start = elapsedUs
+                    initialSps = sps
+                    initialPps = pps
+                }
                 // MP4 tracks use 90 kHz ticks. Burst arrivals keep their order and at least one millisecond each.
                 val pts = maxOf(elapsedUs - start, (frames.lastOrNull()?.us ?: -MIN_STEP_US) + MIN_STEP_US)
                 if (pts > MAX_US) return Added.TOO_LONG
-                frames += Frame(n.bytes, pts, n.type == 5)
+                // Preserve the original track headers. Supply replacements with the
+                // first picture that uses them, even when received separately.
+                val bytes = if (pending) {
+                    val a = checkNotNull(sps)
+                    val b = checkNotNull(pps)
+                    if (size + a.size + b.size + n.bytes.size > limit) return Added.FULL
+                    size += a.size + b.size
+                    pending = false
+                    refreshes++
+                    a + b + n.bytes
+                } else n.bytes
+                frames += Frame(bytes, pts, n.type == 5)
                 lastType = n.type
                 result = Added.PICTURE
             }

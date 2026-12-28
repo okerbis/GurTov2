@@ -1,5 +1,9 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-28 · Daily 0.6.6 recovery trial
+
+Field failures remain open. Verify Android MediaMuxer and actual gallery decoding across midstream header changes. Record refresh and restart counts only. Check the second microphone tap requests a final result. A partial transcript alone must never execute a command. Test continued use across at least two prior interruption intervals. No owner identifiers, speech samples or camera data in reports.
+
 ## 2026-12-28 · Daily 0.6.5 (13) · WhatsApp alerts
 
 Pending on phone. With only Daily listening, try a long upload, a persistent notification, a burst in one selected thread, a second thread immediately, then another message after 15 seconds. Try one reminder with the message active, then repeat and dismiss it. Mute the group, verify personal alerts and re-enable in message settings. Do not record message contents.

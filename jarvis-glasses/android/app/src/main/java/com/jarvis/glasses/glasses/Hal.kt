@@ -19,7 +19,7 @@ sealed class GlassesEvent {
     data class Status(val text: String) : GlassesEvent()
 }
 
-class GlassesException(val messageHe: String, cause: Throwable? = null) : Exception(messageHe, cause)
+open class GlassesException(val messageHe: String, cause: Throwable? = null) : Exception(messageHe, cause)
 
 interface GlassesAdapter {
     val family: Family
@@ -97,3 +97,5 @@ object GlassesProfiles {
         }
     }
 }
+
+internal class LinkTimeout(command: String) : GlassesException("המשקפיים לא ענו לפקודה $command")

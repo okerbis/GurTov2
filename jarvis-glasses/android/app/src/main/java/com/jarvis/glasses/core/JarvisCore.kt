@@ -384,6 +384,8 @@ object JarvisCore {
         }
     }
 
+    // Only the fixed Hebrew result, never a frame, report, path or identifier.
+    internal var lastClipMessage: String? = null
     fun sendText(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
@@ -406,6 +408,13 @@ object JarvisCore {
         // Invalidate pending hint responses on any unrelated turn.
         followSerial++
         recentMessage.clear()
+        if (com.jarvis.glasses.voice.Hebrew.normalize(t) in setOf("למה הסרטון לא נשמר",
+                "למה הוידאו לא נשמר", "למה הווידאו לא נשמר", "מה קרה לסרטון", "מה קרה להקלטה")) {
+            val status = lastClipMessage ?: "אין תוצאת הקלטה מאז פתיחת האפליקציה."
+            assistant.local("וידאו", status, prefs.speakReplies && speech.canSpeak(status), actions = emptyList())
+            if (prefs.speakReplies && speech.canSpeak(status)) speech.speak(status)
+            return
+        }
         PhoneRequest.parse(t)?.let { handlePhone(it); return }
         if (t.startsWith("השווה מחירים ") || t.startsWith("תשווה מחירים ")) {
             val offers = t.substringAfter("מחירים ")
@@ -1174,7 +1183,7 @@ object JarvisCore {
         attemptGlasses()
     }
 
-    private fun attemptGlasses() {
+    private fun attemptGlasses(recovering: Boolean = false) {
         val factory = glassesFactory ?: return
         glassesDetail = "מתחבר למשקפיים…"; ui?.onStateChanged()
         io.execute {
@@ -1187,6 +1196,7 @@ object JarvisCore {
                 main.post {
                     if (factory !== glassesFactory || !g.connected) {
                         io.execute { g.disconnect() }
+                        if (factory === glassesFactory) scheduleGlassesRetry()
                         return@post
                     }
                     glassesBattery = battery
@@ -1202,7 +1212,8 @@ object JarvisCore {
                     if (factory !== glassesFactory) return@post
                     glassesDetail = msg
                     note("חיבור משקפיים נכשל: $msg")
-                    if (g is LensMooGlasses) glassesFactory = null else scheduleGlassesRetry()
+                    if (g !is LensMooGlasses || (recovering && g.transportFailure)) scheduleGlassesRetry()
+                    else glassesFactory = null
                     ui?.onStateChanged()
                     dataChanged()
                 }
@@ -1212,10 +1223,15 @@ object JarvisCore {
 
     private fun scheduleGlassesRetry() {
         val factory = glassesFactory ?: return
-        if (glassesBackoff.attempt >= 6) return
+        if (glassesBackoff.attempt >= 6) {
+            glassesFactory = null
+            glassesDetail += " — הניסיונות הסתיימו. התחבר שוב ידנית."
+            ui?.onStateChanged()
+            return
+        }
         val delay = glassesBackoff.next()
         glassesDetail += " — ניסיון נוסף בעוד ${delay / 1000 + 1} שניות"
-        io.schedule({ main.post { if (factory === glassesFactory && glasses?.connected != true) attemptGlasses() } }, delay, TimeUnit.MILLISECONDS)
+        io.schedule({ main.post { if (factory === glassesFactory && glasses?.connected != true) attemptGlasses(recovering = true) } }, delay, TimeUnit.MILLISECONDS)
     }
 
     fun disconnectGlasses() {
@@ -1371,7 +1387,7 @@ object JarvisCore {
     fun coreTapped(canListen: Boolean) {
         if (colourJob != null) { cancelColour(); return }
         when (assistant.view.phase) {
-            Phase.LISTENING -> { speech.cancel(); assistant.stop() }
+            Phase.LISTENING -> speech.finishCommand()
             Phase.SPEAKING -> { voice.stop(); assistant.stop() }
             Phase.THINKING, Phase.EXECUTING -> Unit   // the PC is working; its answer (or a timeout) ends this
             else -> if (canListen) pushToTalk()

@@ -1,5 +1,9 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.6 recovery trial
+
+Daily 0.6.5 field failure: FORMAT_CHANGED after four key pictures spanning 60 ms. No reported transfer loss. The precise header change is unknown. 0.6.6 keeps the initial track configuration and carries same-size changes in-band. One early dimension change on an IDR can restart the track. Incompatible updates still stop safely. Preview-only bypasses the clip writer. Hebrew recognition now has a bounded end and ignores stale turns. Reconnect attempts after established sessions keep the existing in-memory factory for transient I/O or timeout errors only. Rejections, manual disconnect, exhausted attempts and process death still require user action. The cause of periodic radio disconnects is unverified.
+
 ## 2026-12-28 · Daily 0.6.5 (13) · WhatsApp alerts
 
 WhatsApp repost suppression in RAM, transfer filtering and voice cooldowns. Each named chat gets 15 seconds, generic announcements share 60 seconds. Daily watches one configured contact and one group. While the current alert card is active, request one reminder in ten minutes or mute the group in JARVIS. The reminder checks the matching active key and message fingerprint. Removal, observed self-reply, replacement, disconnect or process death can cancel it. No claim of knowing actual read or reply state. Quiet hours and pending confirmations still take precedence.
