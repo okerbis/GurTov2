@@ -298,4 +298,38 @@ class ClipRecorderTest {
             } finally { file.delete() }
         }
     }
+
+    @Test fun previewRestoresConfigAfterOverflowAndPartialHeader() {
+        val r = ClipRecorder(0)
+        r.offer(config + idr(1), 0)
+        repeat(ClipRecorder.PREVIEW_QUEUE) { r.offer(delta(it), (it + 1) * 100_000L) }
+        r.offer(prefix + byteArrayOf(104,72) + idr(2), 2_000_000)
+        var received = 0
+        r.pump(2001, object : ClipRecorder.Preview {
+            override fun feed(packet: ByteArray): Boolean {
+                assertArrayEquals(config + idr(2), packet)
+                received++
+                return true
+            }
+            override fun drain() = 0
+        })
+        assertEquals(1, received)
+        assertEquals(ClipRecorder.PREVIEW_QUEUE + 2, r.clip.frames.size)
+    }
+
+    @Test fun previewGetsSeparateParameterSetsWithItsFirstKeyPicture() {
+        val r = ClipRecorder(0)
+        val seen = mutableListOf<ByteArray>()
+        val preview = object : ClipRecorder.Preview {
+            override fun feed(packet: ByteArray): Boolean { seen += packet; return true }
+            override fun drain() = 0
+        }
+        r.play(listOf(config, idr(1), delta(2)), preview)
+        assertArrayEquals(config + idr(1), seen.first())
+        assertArrayEquals(delta(2), seen.last())
+        assertArrayEquals(idr(1), r.clip.frames.first().bytes)
+        val inline = ClipRecorder(0)
+        inline.play(listOf(config + idr(2)), preview)
+        assertArrayEquals(config + idr(2), seen.last())
+    }
 }

@@ -1,5 +1,9 @@
 # Test report
 
+## 2026-12-28 · Daily 0.6.4 signed trial QA
+
+Daily staging JVM 273 passed with zero skips including FFmpeg fixture and Python contract. Reproduced the split-header failure before the preview fix. Verified Kotlin client against Python via loopback TLS with a simulated screen, denial before upload, approval, two synthetic images, pause, resume, next and stop. Python 517 passed, one Kokoro weights skip. UI geometry and reminder SQL checks passed. Offline assembly excluded lintVitalStaging due to unavailable lint dependency. Verified signature continuity, alignment, manifest and resources. APK SHA-256 `0c5044259805f50a28e66657b90affc2fe49071eeb4b74ce0e30ae8db7dfc0d2`. Earlier emulator results below were not rerun.
+
 ## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
 
 Automated:

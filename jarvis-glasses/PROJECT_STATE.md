@@ -1,5 +1,9 @@
 # Project state — JARVIS Glasses V1
 
+## 2026-12-28 · Daily 0.6.4 signed trial QA
+
+Signed trial ready for physical checks. Preview now supplies missing cached AVC parameters to a keyframe after split delivery or queue loss. Recording bytes are unchanged. Added Hebrew album commands, pending-question protection and explicit external vision notice. The fallback photo choice remains accessible during an album. Camera alignment, playback, key routing and display output still require hardware.
+
 ## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
 
 | Ticket | State | Still unknown |

@@ -1,5 +1,9 @@
 # JARVIS — QA Test Results (Independent Audit)
 
+## 2026-12-28 · Daily 0.6.4 signed trial QA
+
+C06–C25 remain open. New regression coverage includes split AVC parameters and queue overflow, spoken Hebrew album commands and the Kotlin to Python TLS slideshow contract. Check a moving subject in both preview and Gallery. During album capture try a fallback offer and verify a pending PC approval cannot be answered by the shutter gesture. Reject TV presentation before trying approval. Verify no pictures appear after rejection.
+
 ## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
 
 C06 to C25 are all pending. An automated pass closes none of them.

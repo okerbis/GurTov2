@@ -12,6 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
+import com.jarvis.glasses.core.TvShow
+import com.jarvis.glasses.camera.PhotoCommand.Slide.Op
+import org.json.JSONObject
 import java.io.File
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
@@ -125,5 +128,58 @@ class PythonContractTest {
         while (System.nanoTime() < end && conn.state != LinkState.AUTH_FAILED) Thread.sleep(50)
         assertEquals(LinkState.AUTH_FAILED, conn.state)
         conn.stop()
+    }
+
+    @Test fun realAlbumProtocolRefusesThenPresentsAndStops() {
+        val paired = PairingClient().pair(payload, "album-test", "JVM")
+        val inbox = Inbox()
+        val conn = JarvisConnection(paired.endpoint, paired.token, inbox)
+        conn.start()
+        try {
+            val limits = requireNotNull(inbox.next(Incoming.Welcome::class.java).slideshow)
+            val query = conn.sendOnce(Messages.command("desktop.list_monitors"))
+            val monitor = inbox.next(Incoming.Reply::class.java) { it.inReplyTo == query }
+                .data.getJSONArray("monitors").getJSONObject(1)
+            val screen = TvShow.Screen(monitor.getInt("index"), monitor.getString("name"), monitor.getBoolean("primary"))
+            val pending = ArrayDeque<Pair<String, (Incoming) -> Unit>>()
+            val commands = mutableListOf<String>()
+            val tv = TvShow(FakeTimer(), object : TvShow.Io {
+                override fun send(name: String, args: JSONObject, answer: (Incoming) -> Unit): Boolean {
+                    commands += name
+                    pending.addLast(requireNotNull(conn.sendOnce(Messages.command(name, args))) to answer)
+                    return true
+                }
+                override fun tell(text: String) {}
+                override fun changed() {}
+            })
+            fun receive() {
+                val (id, callback) = pending.removeFirst()
+                callback(inbox.next(Incoming::class.java) { it.inReplyTo == id })
+            }
+            val photos = listOf("pic-1", "pic-2").map { TvShow.Picture(it, redShirt) }
+            for (approve in listOf(false, true)) {
+                assertEquals(null, tv.begin("נובי גוד", photos, screen, limits))
+                val request = inbox.next(Incoming.ConfirmRequest::class.java)
+                assertEquals("EXTERNAL", request.risk)
+                conn.send(Messages.confirmResponse(request.confirmationId, approve))
+                receive()
+                if (!approve) {
+                    assertEquals(listOf("slideshow.begin"), commands)
+                    assertEquals(null, tv.state)
+                }
+            }
+            repeat(2) { receive() }
+            assertEquals(TvShow.State.PLAYING, tv.state)
+            for (op in listOf(Op.PAUSE, Op.RESUME, Op.NEXT, Op.STOP)) {
+                assertTrue(tv.control(op))
+                receive()
+                assertEquals(when (op) {
+                    Op.PAUSE -> TvShow.State.PAUSED
+                    Op.STOP -> null
+                    else -> TvShow.State.PLAYING
+                }, tv.state)
+            }
+            assertTrue(pending.isEmpty())
+        } finally { conn.stop() }
     }
 }

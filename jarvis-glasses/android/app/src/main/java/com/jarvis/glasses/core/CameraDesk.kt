@@ -53,6 +53,7 @@ internal object CameraDesk {
             live = false; liveOffered = false
             if (g == null || core.cameraBlocked()) return core.cameraRefusal()
             val ticket = core.lens.acquire(CameraLease.Use.STILL) ?: return core.cameraRefusal()
+            pressAskedUntil = 0
             wanted = id
             core.glassesWork {
                 var why = "הצילום נכשל."
@@ -108,7 +109,7 @@ internal object CameraDesk {
         }
 
         override fun ask(id: String) = question("צילמתי. מה לעשות עם התמונה?")
-        override fun askSend(id: String) = question("לשלוח את התמונה למחשב לתיאור? כן או לא?")
+        override fun askSend(id: String) = question("המחשב עשוי לשלוח את התמונה לשירות חיצוני לתיאור. לשלוח? כן או לא?")
         override fun discard(id: String) { shots.remove(id); if (wanted == id) wanted = null }
         override fun signal(s: StillFlow.Signal) = when (s) {
             StillFlow.Signal.ACCEPTED -> Haptic.ACCEPTED; StillFlow.Signal.READY -> Haptic.READY
@@ -273,6 +274,9 @@ internal object CameraDesk {
     /** One key. [spp] when it came from the glasses' own channel. True when it was used here. */
     fun key(g: Gesture, spp: Boolean, transport: Boolean = false): Boolean {
         val lens = core.glasses as? LensMooGlasses
+        // Never let an ambiguous key take ownership of another pending yes/no.
+        if (g == photoGesture && (core.pendingConfirm != null || core.localAnswers != null ||
+                flow.phase != null && flow.phase != StillFlow.Phase.HOLD)) return true
         val from = when { spp -> ShutterKeys.Source.GLASSES; transport -> ShutterKeys.Source.UNKNOWN; else -> source.current(lens?.address) }
         val c = ShutterKeys.Context(core.glasses?.connected == true, core.prefs.visionAllowed, core.musicPlaying, core.prefs.glassesTalk)
         when (keys.decide(g, from, bindings, c)) {
@@ -374,12 +378,16 @@ internal object CameraDesk {
         val stopTv = CcAction("tv.stop", "עצור מצגת", true)
         if (pressAsked()) return StillFlow.View("הלחיצה אולי לא מהמשקפיים. לצלם?", ((pressAskedUntil - SystemClock.elapsedRealtime()) / 1000).toInt() + 1,
             listOf(CcAction("photo.press", "צלם"), CcAction("photo.nopress", "לא")))
+        // Album controls must not hide the fallback when a native still fails.
+        if (liveOffered && flow.current == null) return StillFlow.View(
+            "הצילום נכשל. אפשר לצלם מחדש מהשידור החי באיכות נמוכה יותר." +
+                if (flow.collection?.paused == false) " הצילום יתווסף לאלבום הפעיל." else "", null,
+            listOf(CcAction("photo.live", "תמונה מהשידור"), CcAction("photo.shoot", "צלם שוב"), CcAction("photo.nolive", "סגור")) +
+                if (tv.active) listOf(stopTv) else emptyList())
         flow.view()?.let { v ->
             val key = if (keys.active && flow.current == null) " · לחיצה מצלמת" else ""
             return v.copy(text = v.text + key, actions = if (tv.active) v.actions + stopTv else v.actions)
         }
-        if (liveOffered) return StillFlow.View("המצלמה לא צילמה. אפשר לקחת תמונה מהשידור החי, באיכות נמוכה יותר.", null,
-            listOf(CcAction("photo.live", "תמונה מהשידור"), CcAction("photo.shoot", "צלם שוב"), CcAction("photo.nolive", "סגור")))
         when (tv.state) {
             TvShow.State.PLAYING, TvShow.State.PAUSED -> return StillFlow.View(tv.line, null, listOf(CcAction("tv.previous", "הקודמת"),
                 CcAction("tv.next", "הבאה"), if (tv.state == TvShow.State.PAUSED) CcAction("tv.resume", "המשך") else CcAction("tv.pause", "השהה"), stopTv))

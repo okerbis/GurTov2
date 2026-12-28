@@ -11,6 +11,13 @@ import org.junit.Test
 class PhotoCommandsTest {
     private fun check(expected: PhotoCommand?, vararg texts: String) = texts.forEach { assertEquals(it, expected, PhotoCommand.parse(it)) }
 
+    @Test fun eventPhrasesCollectWithoutPresenting() {
+        check(Collect("נובי גוד"), "התחל אלבום נובי גוד. תשמור את התמונות כדי שנציג אותן אחר כך בטלוויזיה")
+        check(Count, "כמה תמונות צילמנו?")
+        check(Finish, "סיים אירוע")
+        check(Act(Save), "תשמור את זה בגלריה")
+    }
+
     @Test fun shutter() {
         check(Shoot(), "צלם תמונה", "ג'רוויס צלם סטילס", "תצלם תמונה בבקשה", "צלם עוד תמונה", "צלם תמונה עכשיו.")
         check(Shoot(Save), "צלם תמונה ושמור בגלריה")

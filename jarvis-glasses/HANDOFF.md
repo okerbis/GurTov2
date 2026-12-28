@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-28 · Daily 0.6.4 signed trial QA
+
+Use branch `codex/jarvis-camera-064-qa` based on Claude's 3f51b80. Signed Daily build 12 matches the previous Daily signing certificate. Update in place, preserve pairing and albums. Use the matching PC folder for TV. Start with C06/C07 on a moving scene and compare live preview with the saved silent MP4. If either freezes, collect the counter report. Then check framing, photo transfer, media key ownership and the TV approval flow. The older build notes below describe Claude's environment only.
+
 ## 2026-12-28 · Daily 0.6.4 (12) · CAM-01 to CAM-05 implemented, not hardware verified
 
 Branch `claude/jarvis-camera-064-impl`, from `bc5cde3`. Not merged, no APK published. For Codex:

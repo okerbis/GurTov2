@@ -53,7 +53,7 @@ internal sealed interface PhotoCommand {
         private val armLast = Regex("""((?:תשמור|שמור|תוסיף|הוסף|תאר|תתאר|תציג|הצג|תראה לי)) את $next(?: (.+))?""")
         private val album = Regex("""(?:(?:תשמור|שמור|תוסיף|הוסף|תכניס|הכנס)(?: (?:אותה|אותו|את זה|את התמונה))?|תשמור|שמור) (?:באלבום|לאלבום) (.+)""")
         private val saves = setOf("שמור בגלריה", "תשמור בגלריה", "שמור", "תשמור", "שמור אותה", "תשמור אותה", "שמור אותה בגלריה",
-            "תשמור אותה בגלריה", "שמור את התמונה", "תשמור את התמונה", "שמור את התמונה בגלריה", "תשמור את התמונה בגלריה", "שמור את זה בגלריה", "לגלריה", "save it")
+            "תשמור אותה בגלריה", "תשמור את זה בגלריה", "שמור את התמונה", "תשמור את התמונה", "שמור את התמונה בגלריה", "תשמור את התמונה בגלריה", "שמור את זה בגלריה", "לגלריה", "save it")
         private val describes = setOf("תאר", "תתאר", "תאר את התמונה", "תתאר את התמונה", "תאר לי את התמונה", "תתאר לי את התמונה", "תאר אותה",
             "מה רואים בתמונה", "מה יש בתמונה", "מה אתה רואה", "מה רואים")
         private val colours = setOf("זהה צבע", "תזהה צבע", "בדוק צבע", "תבדוק צבע", "תגיד לי מה הצבע", "מה הצבע", "תגיד לי את הצבע", "תגיד את הצבע")
@@ -65,6 +65,7 @@ internal sealed interface PhotoCommand {
         private val collectNow = Regex("""(?:שמור|תשמור|אסוף|תאסוף) (?:את ה)?תמונות (?:כרגע|מעכשיו|עכשיו)(?: (?:כדי|בשביל) (?:לשדר|להציג|להקרין)(?: אותן)?(?: אחר כך)?(?: (?:בטלוויזיה|בטלויזיה|על הטלוויזיה))?)?""")
         private const val TV = "(?:בטלוויזיה|בטלויזיה|על הטלוויזיה|על הטלויזיה|על המסך)"
         private val present = Regex("""(?:תציג|הצג|תשדר|שדר|תקרין|הקרן) את (?:ה)?אלבום(?: (.+?))? $TV""")
+        private val laterTv = Regex(""" (?:ו?ת?שמור (?:את ה)?תמונות )?(?:כדי|בשביל) (?:שנציג|להציג|לשדר|להקרין)(?: אותן)?(?: אחר כך)? $TV$""")
         private val review = Regex("""(?:תציג|הצג|תראה|הראה|פתח|תפתח)(?: לי)? את (?:ה)?אלבום(?: (.+))?""")
         private val framing = Regex("""(?:בדיקת כיוון|בדוק כיוון|תבדוק כיוון|עזור לי לכוון|תעזור לי לכוון)(?: (.+))?""")
 
@@ -95,8 +96,8 @@ internal sealed interface PhotoCommand {
                 "לא", "לא תודה", "no" -> return No
                 "השהה איסוף", "תשהה איסוף", "עצור רגע את האיסוף", "הפסק רגע את האיסוף", "השהה את האיסוף" -> return Pause
                 "המשך איסוף", "תמשיך איסוף", "המשך את האיסוף", "תמשיך את האיסוף", "תמשיך לאסוף" -> return Resume
-                "סיים איסוף", "תסיים איסוף", "סיים את האיסוף", "תסיים את האיסוף", "עצור איסוף", "סיים אלבום", "סיים את האלבום", "סגור אלבום" -> return Finish
-                "כמה תמונות", "כמה תמונות יש", "כמה תמונות יש באלבום", "כמה תמונות באלבום", "כמה תמונות צילמתי", "כמה תמונות אספתי" -> return Count
+                "סיים אירוע", "סיים איסוף", "תסיים איסוף", "סיים את האיסוף", "תסיים את האיסוף", "עצור איסוף", "סיים אלבום", "סיים את האלבום", "סגור אלבום" -> return Finish
+                "כמה תמונות", "כמה תמונות יש", "כמה תמונות יש באלבום", "כמה תמונות באלבום", "כמה תמונות צילמתי", "כמה תמונות צילמנו", "כמה תמונות אספתי" -> return Count
                 "מחק את התמונה האחרונה", "תמחק את התמונה האחרונה", "הסר את התמונה האחרונה", "תסיר את התמונה האחרונה", "מחק אחרונה" -> return RemoveLast
                 "התמונה הבאה", "תמונה הבאה", "השקופית הבאה", "שקופית הבאה" -> return Slide(Slide.Op.NEXT)
                 "התמונה הקודמת", "תמונה קודמת", "השקופית הקודמת", "שקופית קודמת" -> return Slide(Slide.Op.PREVIOUS)
@@ -106,7 +107,12 @@ internal sealed interface PhotoCommand {
                 "הצג אלבומים", "תציג אלבומים", "האלבומים שלי" -> return Review(null)
             }
             if (collectNow.matches(t)) return Collect(null)
-            collect.matchEntire(t)?.let { m -> val raw = m.groupValues[1]; return if (raw.isBlank()) Collect(null) else name(raw)?.let { Collect(it) } }
+            // A spoken event instruction can combine the album name and the later TV intent.
+            // Starting collection must never start the presentation.
+            collect.matchEntire(t.replace(laterTv, ""))?.let { m ->
+                val raw = m.groupValues[1]
+                return if (raw.isBlank()) Collect(null) else name(raw)?.let { Collect(it) }
+            }
             present.matchEntire(t)?.let { return Present(name(it.groupValues[1])) }
             review.matchEntire(t)?.let { return Review(name(it.groupValues[1])) }
             framing.matchEntire(t)?.let { m ->

@@ -65,10 +65,23 @@ internal class ClipRecorder(private val startedMs: Long, val clip: AvcClip = Avc
             AvcClip.Added.TOO_LONG -> { stopReason = StopReason.TIME_LIMIT; return }
         }
         if (stats.previewFailed) return
+        var previewPacket = packet
         if (needKey) {
             if (needKeySinceUs == Long.MIN_VALUE) needKeySinceUs = nowUs
             // An encoder may never send another key picture. After a while a rough preview beats a frozen one.
-            if (!AvcClip.startsAtKey(packet) && nowUs - needKeySinceUs < KEY_WAIT_US) { stats.previewDrops++; return }
+            val units = AvcClip.split(packet).orEmpty()
+            val key = units.any { it.type == 5 && it.first }
+            if (!key && nowUs - needKeySinceUs < KEY_WAIT_US) { stats.previewDrops++; return }
+            // Configuration may arrive separately while waiting for the first IDR,
+            // or be lost when a slow preview overflows. Restore it only for the decoder.
+            if (key && clip.sps != null && clip.pps != null &&
+                (units.none { it.type == 7 } || units.none { it.type == 8 })) {
+                previewPacket = java.io.ByteArrayOutputStream().apply {
+                    write(clip.sps!!)
+                    write(clip.pps!!)
+                    units.filterNot { it.type == 7 || it.type == 8 }.forEach { write(it.bytes) }
+                }.toByteArray()
+            }
             needKey = false
         }
         if (queue.size >= PREVIEW_QUEUE) {
@@ -76,7 +89,7 @@ internal class ClipRecorder(private val startedMs: Long, val clip: AvcClip = Avc
             queue.clear(); needKey = true; needKeySinceUs = nowUs
             return
         }
-        queue.addLast(packet)
+        queue.addLast(previewPacket)
         stats.queuePeak = maxOf(stats.queuePeak, queue.size)
     }
 
